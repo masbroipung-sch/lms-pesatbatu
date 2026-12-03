@@ -8,15 +8,15 @@ import {
   KeyRound,
   Moon,
   Settings,
-  ShieldCheck,
   Sun,
-  UserCheck,
 } from "lucide-react";
 import { ActiveSession, AppSettings, StudentRecord, UserRole } from "../types/cbt";
 import { normalizeKelas, STANDARD_CLASSES } from "../utils/classAccess";
 import { getTitleFontClass } from "../utils/titleTypography";
 import { sha256Hex } from "../utils/hash";
+import { inferStudentGender } from "../utils/avatar";
 import { SchoolLogo } from "./SchoolLogo";
+import { UserAvatar } from "./UserAvatar";
 
 interface LoginViewProps {
   settings: AppSettings;
@@ -133,6 +133,7 @@ export function LoginView({
           nama: cleanName,
           kelas: cleanClass,
           noAbsen: parsedAbsen,
+          jenisKelamin: inferStudentGender(cleanName, matched?.jenisKelamin),
         },
       });
       return;
@@ -176,11 +177,11 @@ export function LoginView({
   return (
     <div className="min-h-screen emerald-ambient-canvas flex flex-col justify-between">
       {/* Top Bar */}
-      <header className="w-full max-w-6xl mx-auto px-6 py-5 flex items-center justify-end gap-3">
+      <header className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-end gap-2.5">
         <button
           type="button"
           onClick={onToggleTheme}
-          className="p-2.5 rounded-xl liquid-glass text-emerald-800 dark:text-emerald-100 hover:bg-emerald-500/10 transition-colors cursor-pointer"
+          className="min-w-[44px] min-h-[44px] p-2.5 rounded-2xl liquid-glass text-emerald-800 dark:text-emerald-100 hover:bg-emerald-500/10 flex items-center justify-center cursor-pointer"
           title={theme === "dark" ? "Aktifkan Mode Terang" : "Aktifkan Mode Gelap"}
           aria-label="Ubah tema tampilan"
         >
@@ -190,7 +191,7 @@ export function LoginView({
         <button
           type="button"
           onClick={() => handleRoleSwitch(UserRole.ADMIN)}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl liquid-glass text-sm font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-600 hover:text-white dark:hover:bg-emerald-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-2xl liquid-glass text-sm font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-600 hover:text-white dark:hover:bg-emerald-600 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Settings size={16} />
           <span>Pengaturan Admin</span>
@@ -198,10 +199,10 @@ export function LoginView({
       </header>
 
       {/* Main Split Container */}
-      <main className="w-full max-w-6xl mx-auto px-6 py-6 md:py-10 flex-1 flex items-center">
-        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+      <main className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 md:py-10 flex-1 flex items-center">
+        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
           {/* Left Institutional Emerald Panel */}
-          <section className="lg:col-span-6 emerald-hero-surface rounded-2xl p-8 md:p-10 text-white flex flex-col justify-between">
+          <section className="lg:col-span-6 emerald-hero-surface rounded-3xl p-7 md:p-10 text-white flex flex-col justify-between">
             <div className="space-y-6">
               <div className="text-xs font-medium tracking-wide text-emerald-200">
                 {settings.tahunAjaran} · {settings.subjudulLogin || "Sistem Evaluasi Digital"}
@@ -229,8 +230,8 @@ export function LoginView({
                   "Platform ujian berbasis komputer dengan verifikasi token per mata pelajaran, penilaian otomatis empat tipe soal termasuk evaluasi uraian berbasis AI, serta pemetaan ketuntasan Tujuan Pembelajaran (TP)."}
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                <div className="rounded-xl bg-white/10 border border-white/15 p-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
+                <div className="rounded-2xl bg-white/10 border border-white/15 p-4">
                   <div className="flex items-center gap-2 text-emerald-200 text-xs font-semibold">
                     <BookOpenCheck size={16} />
                     <span>4 Tipe Soal Terpadu</span>
@@ -240,7 +241,7 @@ export function LoginView({
                   </p>
                 </div>
 
-                <div className="rounded-xl bg-white/10 border border-white/15 p-4">
+                <div className="rounded-2xl bg-white/10 border border-white/15 p-4">
                   <div className="flex items-center gap-2 text-emerald-200 text-xs font-semibold">
                     <CheckCircle2 size={16} />
                     <span>Analisis Capaian TP</span>
@@ -268,8 +269,8 @@ export function LoginView({
             </div>
           </section>
 
-          {/* Right Liquid Glass Login Card */}
-          <section className="lg:col-span-6 liquid-glass-strong rounded-2xl p-7 md:p-9 flex flex-col justify-center">
+          {/* Right Telegram-Style Minimalist Login Card */}
+          <section className="lg:col-span-6 liquid-glass-strong rounded-3xl p-6 sm:p-8 md:p-9 flex flex-col justify-center">
             <div className="mb-6">
               <h2 className="text-xl font-bold text-emerald-950 dark:text-emerald-50">
                 {settings.judulKartuLogin || "Masuk ke Portal Ujian"}
@@ -282,7 +283,7 @@ export function LoginView({
 
             {/* Role Selector Tab Pill */}
             <div
-              className="grid grid-cols-3 gap-1.5 p-1.5 rounded-xl bg-emerald-950/6 dark:bg-emerald-950/50 border border-emerald-600/15 mb-6"
+              className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-[#eaf3ef] dark:bg-[#0d221c] border border-emerald-900/10 dark:border-white/10 mb-6"
               role="tablist"
               aria-label="Pilih Peran Pengguna"
             >
@@ -292,6 +293,12 @@ export function LoginView({
                 { id: UserRole.ADMIN, label: "Admin" },
               ].map((tab) => {
                 const active = role === tab.id;
+                const matchedStu =
+                  tab.id === UserRole.SISWA && namaSiswa.trim()
+                    ? students.find(
+                        (s) => s.nama.toLowerCase() === namaSiswa.trim().toLowerCase()
+                      )
+                    : undefined;
                 return (
                   <button
                     key={tab.id}
@@ -299,13 +306,19 @@ export function LoginView({
                     role="tab"
                     aria-selected={active}
                     onClick={() => handleRoleSwitch(tab.id)}
-                    className={`py-2.5 px-4 rounded-lg text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                    className={`min-h-[44px] py-2 px-3 rounded-xl text-sm font-semibold whitespace-nowrap cursor-pointer inline-flex items-center justify-center gap-2 ${
                       active
-                        ? "bg-emerald-600 text-white shadow-sm"
-                        : "text-emerald-900/75 dark:text-emerald-100/75 hover:text-emerald-950 dark:hover:text-white"
+                        ? "bg-emerald-600 text-white shadow-xs"
+                        : "text-emerald-900/75 dark:text-emerald-100/75 hover:bg-white/60 dark:hover:bg-white/5 hover:text-emerald-950 dark:hover:text-white"
                     }`}
                   >
-                    {tab.label}
+                    <UserAvatar
+                      role={tab.id}
+                      name={tab.id === UserRole.SISWA ? namaSiswa : tab.label}
+                      jenisKelamin={matchedStu?.jenisKelamin}
+                      size="xs"
+                    />
+                    <span>{tab.label}</span>
                   </button>
                 );
               })}
@@ -326,6 +339,7 @@ export function LoginView({
                       id="login-nama-siswa"
                       type="text"
                       autoComplete="off"
+                      spellCheck={false}
                       value={namaSiswa}
                       onFocus={() => setShowSuggestions(true)}
                       onBlur={() => setTimeout(() => setShowSuggestions(false), 160)}
@@ -334,12 +348,12 @@ export function LoginView({
                         setShowSuggestions(true);
                       }}
                       placeholder="Ketik atau pilih nama Anda..."
-                      className="w-full px-4 py-2.5 rounded-xl bg-white/85 dark:bg-emerald-950/60 border border-emerald-600/20 dark:border-emerald-400/20 text-emerald-950 dark:text-emerald-50 placeholder:text-emerald-700/45 dark:placeholder:text-emerald-200/40 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
+                      className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-emerald-950 dark:text-emerald-50 placeholder:text-emerald-800/45 dark:placeholder:text-emerald-200/40 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 text-sm"
                     />
 
                     {showSuggestions && (
-                      <div className="absolute z-30 left-0 right-0 mt-1.5 rounded-xl liquid-glass-strong border border-emerald-500/25 shadow-xl overflow-hidden">
-                        <div className="px-3 py-2 border-b border-emerald-500/15 bg-emerald-500/8 flex items-center justify-between gap-2 flex-wrap">
+                      <div className="absolute z-30 left-0 right-0 mt-1.5 rounded-2xl tg-popover overflow-hidden">
+                        <div className="px-3.5 py-2.5 border-b border-emerald-900/8 dark:border-white/8 bg-[#f4f9f6] dark:bg-[#0d221c] flex items-center justify-between gap-2 flex-wrap">
                           <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200">
                             Pilih Nama ({filteredStudents.length})
                           </span>
@@ -360,10 +374,10 @@ export function LoginView({
                                       setKelas(clsOption);
                                     }
                                   }}
-                                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
                                     isActive
                                       ? "bg-emerald-600 text-white"
-                                      : "bg-white/70 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/15"
+                                      : "bg-white dark:bg-[#153129] text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/12"
                                   }`}
                                 >
                                   {label}
@@ -372,7 +386,7 @@ export function LoginView({
                             })}
                           </div>
                         </div>
-                        <div className="max-h-60 overflow-y-auto">
+                        <div className="max-h-52 overflow-y-auto divide-y divide-emerald-900/6 dark:divide-white/6">
                           {filteredStudents.length === 0 ? (
                             <div className="px-4 py-3 text-xs text-emerald-800/70 dark:text-emerald-200/70">
                               Nama siswa tidak ditemukan pada filter kelas ini.
@@ -386,10 +400,18 @@ export function LoginView({
                                   e.preventDefault();
                                   handleSelectStudent(stu);
                                 }}
-                                className="w-full px-4 py-2.5 text-left flex items-center justify-between gap-3 hover:bg-emerald-500/12 transition-colors border-b last:border-b-0 border-emerald-500/10 cursor-pointer"
+                                className="w-full min-h-[44px] px-4 py-2 text-left flex items-center justify-between gap-3 hover:bg-emerald-500/10 cursor-pointer"
                               >
-                                <span className="text-sm font-semibold text-emerald-950 dark:text-emerald-50 truncate">
-                                  {stu.nama}
+                                <span className="flex items-center gap-2.5 min-w-0">
+                                  <UserAvatar
+                                    role={UserRole.SISWA}
+                                    name={stu.nama}
+                                    jenisKelamin={stu.jenisKelamin}
+                                    size="sm"
+                                  />
+                                  <span className="text-sm font-semibold text-emerald-950 dark:text-emerald-50 truncate">
+                                    {stu.nama}
+                                  </span>
                                 </span>
                                 <span className="text-xs font-mono-tabular text-emerald-700 dark:text-emerald-300 shrink-0">
                                   {stu.kelas} · Absen {stu.noAbsen}
@@ -419,7 +441,7 @@ export function LoginView({
                           setKelas(val);
                           setDropdownClassFilter(val || "SEMUA");
                         }}
-                        className="w-full px-4 py-2.5 rounded-xl bg-white/85 dark:bg-emerald-950/60 border border-emerald-600/20 dark:border-emerald-400/20 text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
+                        className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 text-sm"
                       >
                         <option value="">Pilih Kelas</option>
                         {availableClasses.map((kls) => (
@@ -445,7 +467,7 @@ export function LoginView({
                         value={noAbsen}
                         onChange={(e) => setNoAbsen(e.target.value)}
                         placeholder="Contoh: 12"
-                        className="w-full px-4 py-2.5 rounded-xl bg-white/85 dark:bg-emerald-950/60 border border-emerald-600/20 dark:border-emerald-400/20 text-emerald-950 dark:text-emerald-50 placeholder:text-emerald-700/45 dark:placeholder:text-emerald-200/40 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-mono-tabular"
+                        className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-emerald-950 dark:text-emerald-50 placeholder:text-emerald-800/45 dark:placeholder:text-emerald-200/40 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 text-sm font-mono-tabular"
                       />
                     </div>
                   </div>
@@ -456,12 +478,8 @@ export function LoginView({
                 </>
               ) : (
                 <>
-                  <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-4 flex items-start gap-3">
-                    {role === UserRole.ADMIN ? (
-                      <ShieldCheck size={20} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                    ) : (
-                      <UserCheck size={20} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                    )}
+                  <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/20 p-4 flex items-center gap-3.5">
+                    <UserAvatar role={role} size="md" />
                     <div className="text-xs text-emerald-900 dark:text-emerald-100 leading-relaxed">
                       {role === UserRole.ADMIN
                         ? "Panel Admin memberikan kendali penuh atas identitas sekolah, manajemen token ujian, bank soal, data siswa, peninjauan uraian, dan backup JSON."
@@ -491,12 +509,12 @@ export function LoginView({
                             ? "Masukkan kata sandi admin..."
                             : "Masukkan kata sandi guru..."
                         }
-                        className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-white/85 dark:bg-emerald-950/60 border border-emerald-600/20 dark:border-emerald-400/20 text-emerald-950 dark:text-emerald-50 placeholder:text-emerald-700/45 dark:placeholder:text-emerald-200/40 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
+                        className="w-full min-h-[46px] pl-10 pr-11 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-emerald-950 dark:text-emerald-50 placeholder:text-emerald-800/45 dark:placeholder:text-emerald-200/40 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 text-sm"
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword((prev) => !prev)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-700/70 dark:text-emerald-200/70 hover:text-emerald-900 dark:hover:text-white cursor-pointer"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-emerald-700/70 dark:text-emerald-200/70 hover:text-emerald-900 dark:hover:text-white cursor-pointer"
                         aria-label="Tampilkan atau sembunyikan kata sandi"
                       >
                         {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
@@ -515,7 +533,7 @@ export function LoginView({
               {errorMsg && (
                 <div
                   role="alert"
-                  className="rounded-xl bg-red-500/10 border border-red-500/25 px-4 py-2.5 text-xs font-medium text-red-700 dark:text-red-300"
+                  className="rounded-2xl bg-red-500/10 border border-red-500/25 px-4 py-3 text-xs font-medium text-red-700 dark:text-red-300"
                 >
                   {errorMsg}
                 </div>
@@ -523,7 +541,7 @@ export function LoginView({
 
               <button
                 type="submit"
-                className="w-full py-3 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-semibold text-sm shadow-md shadow-emerald-900/15 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full min-h-[48px] py-3 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>
                   {role === UserRole.SISWA

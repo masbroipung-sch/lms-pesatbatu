@@ -53,6 +53,7 @@ function createExportSnapshot(
     remedialQuestions: data.remedialQuestions,
     students: data.students,
     submissions: includeSubmissions ? data.submissions : [],
+    taskSubmissions: includeSubmissions ? data.taskSubmissions : [],
   };
 }
 

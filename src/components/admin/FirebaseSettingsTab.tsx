@@ -236,7 +236,7 @@ export function FirebaseSettingsTab({
           </div>
 
           <div
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border shrink-0 ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl text-xs font-semibold border shrink-0 ${
               firebaseStatus.state === "connected"
                 ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-200"
                 : "bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-200"
@@ -290,7 +290,7 @@ export function FirebaseSettingsTab({
         </div>
 
         {/* Paste Raw Firebase Config Snippet */}
-        <div className="rounded-xl bg-emerald-950/4 dark:bg-white/4 border border-emerald-900/10 dark:border-white/10 p-4 space-y-2.5">
+        <div className="rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/10 dark:border-white/10 p-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="text-xs font-semibold text-emerald-900 dark:text-emerald-100">
               Tempel URL atau Firebase Config Lengkap (Opsional)
@@ -299,7 +299,7 @@ export function FirebaseSettingsTab({
               type="button"
               onClick={handleParseSnippet}
               disabled={!pasteSnippet.trim()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white text-xs font-semibold cursor-pointer"
             >
               <Wand2 size={13} />
               <span>Isi Otomatis</span>
@@ -354,7 +354,7 @@ export function FirebaseSettingsTab({
           <button
             type="submit"
             disabled={saving}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-white text-xs font-semibold cursor-pointer disabled:opacity-50 ${
+            className={`inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2.5 rounded-2xl text-white text-xs font-semibold cursor-pointer disabled:opacity-50 ${
               savedJustNow
                 ? "bg-emerald-500 hover:bg-emerald-600 animate-save-pulse"
                 : "bg-emerald-600 hover:bg-emerald-700"
@@ -376,7 +376,7 @@ export function FirebaseSettingsTab({
             type="button"
             onClick={() => void handleTestConnection()}
             disabled={testing || !enabled}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-900/15 dark:border-white/15 bg-emerald-500/8 hover:bg-emerald-500/15 text-xs font-semibold text-emerald-900 dark:text-emerald-100 cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2.5 rounded-2xl border border-emerald-900/15 dark:border-white/15 bg-emerald-500/8 hover:bg-emerald-500/15 text-xs font-semibold text-emerald-900 dark:text-emerald-100 cursor-pointer disabled:opacity-50"
           >
             {testing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
             <span>Uji Koneksi</span>
@@ -386,7 +386,7 @@ export function FirebaseSettingsTab({
             type="button"
             onClick={() => void handlePushAllToRtdb()}
             disabled={pushing || !enabled}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer disabled:opacity-50 ${
+            className={`inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2.5 rounded-2xl border text-xs font-semibold cursor-pointer disabled:opacity-50 ${
               pushedJustNow
                 ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-200 animate-save-pulse"
                 : "border-emerald-900/15 dark:border-white/15 hover:bg-emerald-500/10 text-emerald-900 dark:text-emerald-100"
@@ -411,7 +411,7 @@ export function FirebaseSettingsTab({
           <button
             type="button"
             onClick={() => void handleRestoreDefault()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-900/15 dark:border-white/15 hover:bg-emerald-500/10 text-xs font-semibold text-emerald-900 dark:text-emerald-100 cursor-pointer sm:ml-auto"
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2.5 rounded-2xl border border-emerald-900/15 dark:border-white/15 hover:bg-emerald-500/10 text-xs font-semibold text-emerald-900 dark:text-emerald-100 cursor-pointer sm:ml-auto"
           >
             <RotateCcw size={13} />
             <span>Pulihkan URL Default</span>

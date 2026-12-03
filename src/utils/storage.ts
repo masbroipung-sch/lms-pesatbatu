@@ -12,6 +12,7 @@ import {
   buildDefaultRemedialQuestionsForSubject,
   REMEDIAL_QUESTION_COUNT,
 } from "./remedial";
+import { inferStudentGender } from "./avatar";
 
 const DATA_KEY = "cbt_emerald_v3_data";
 const SESSION_KEY = "cbt_emerald_v3_session";
@@ -23,6 +24,8 @@ const CLEAN_SUBJECT_TITLES_MIGRATION_KEY = "cbt_emerald_v3_migrated_clean_subjec
 const RESTORE_MISSING_BANKS_MIGRATION_KEY = "cbt_emerald_v3_restore_missing_banks_v1";
 const CLEAN_AUTHOR_AND_MTK_KKM70_MIGRATION_KEY = "cbt_emerald_v3_clean_author_mtk_kkm70_v1";
 const REMEDIAL_BANK_MIGRATION_KEY = "cbt_emerald_v3_remedial_bank_v1";
+const RENAME_LATIHAN_TO_TUGAS_MIGRATION_KEY = "cbt_emerald_v3_tugas_rename_v1";
+const AUDREY_GENDER_FIX_MIGRATION_KEY = "cbt_emerald_v3_audrey_male_v1";
 const EMBEDDED_VERSION_KEY = "cbt_emerald_v3_embedded_version";
 
 declare global {
@@ -69,21 +72,36 @@ function normalizeAppData(raw: Partial<AppDataState>): AppDataState {
     ...q,
     kelas: normalizeKelas(q.kelas),
   }));
+  const defaultGenderById = new Map(
+    DEFAULT_APP_DATA.students.map((st) => [st.id, st.jenisKelamin])
+  );
   const students = (Array.isArray(raw.students) ? raw.students : DEFAULT_APP_DATA.students).map(
     (st) => ({
       ...st,
       kelas: normalizeKelas(st.kelas),
+      jenisKelamin: inferStudentGender(
+        st.nama,
+        st.jenisKelamin || defaultGenderById.get(st.id)
+      ),
     })
   );
 
   return {
-    settings: { ...DEFAULT_APP_DATA.settings, ...(raw.settings || {}) },
+    settings: {
+      ...DEFAULT_APP_DATA.settings,
+      ...(raw.settings || {}),
+      aksesMenuRemidial: Boolean(raw.settings?.aksesMenuRemidial),
+      aksesMenuTugas: Boolean(raw.settings?.aksesMenuTugas),
+    },
     subjects,
     questions,
     practiceQuestions,
     remedialQuestions,
     students,
     submissions: Array.isArray(raw.submissions) ? raw.submissions : DEFAULT_APP_DATA.submissions,
+    taskSubmissions: Array.isArray(raw.taskSubmissions)
+      ? raw.taskSubmissions
+      : DEFAULT_APP_DATA.taskSubmissions,
   };
 }
 
@@ -103,6 +121,8 @@ export function loadAppData(): AppDataState {
       localStorage.setItem(RESTORE_MISSING_BANKS_MIGRATION_KEY, "1");
       localStorage.setItem(CLEAN_AUTHOR_AND_MTK_KKM70_MIGRATION_KEY, "1");
       localStorage.setItem(REMEDIAL_BANK_MIGRATION_KEY, "1");
+      localStorage.setItem(RENAME_LATIHAN_TO_TUGAS_MIGRATION_KEY, "1");
+      localStorage.setItem(AUDREY_GENDER_FIX_MIGRATION_KEY, "1");
       if (embeddedVersion) {
         localStorage.setItem(EMBEDDED_VERSION_KEY, embeddedVersion);
       }
@@ -306,6 +326,71 @@ export function loadAppData(): AppDataState {
       localStorage.setItem(REMEDIAL_BANK_MIGRATION_KEY, "1");
     }
 
+    // Migrasi satu kali: ubah teks bawaan "Latihan Mandiri" menjadi "Tugas"
+    if (!localStorage.getItem(RENAME_LATIHAN_TO_TUGAS_MIGRATION_KEY)) {
+      let changed = false;
+      if (
+        !normalized.settings.labelLatihanMandiri ||
+        normalized.settings.labelLatihanMandiri.includes("MODE BELAJAR TERBUKA")
+      ) {
+        normalized.settings.labelLatihanMandiri = DEFAULT_APP_DATA.settings.labelLatihanMandiri;
+        changed = true;
+      }
+      if (
+        !normalized.settings.judulLatihanMandiri ||
+        normalized.settings.judulLatihanMandiri === "Latihan Mandiri & Pembahasan"
+      ) {
+        normalized.settings.judulLatihanMandiri = DEFAULT_APP_DATA.settings.judulLatihanMandiri;
+        changed = true;
+      }
+      if (
+        !normalized.settings.deskripsiLatihanMandiri ||
+        normalized.settings.deskripsiLatihanMandiri.startsWith("Asah pemahamanmu sebelum ujian")
+      ) {
+        normalized.settings.deskripsiLatihanMandiri =
+          DEFAULT_APP_DATA.settings.deskripsiLatihanMandiri;
+        changed = true;
+      }
+      localStorage.setItem(RENAME_LATIHAN_TO_TUGAS_MIGRATION_KEY, "1");
+      if (changed) {
+        saveAppData(normalized);
+      }
+    }
+
+    // Migrasi satu kali: perbaiki jenis kelamin Audrey menjadi Laki-laki (cowok)
+    if (!localStorage.getItem(AUDREY_GENDER_FIX_MIGRATION_KEY)) {
+      let audreyChanged = false;
+      normalized.students = normalized.students.map((st) => {
+        if (st.id === "stu-vi-6" || st.nama.toLowerCase().includes("audrey")) {
+          if (st.jenisKelamin !== "L") {
+            audreyChanged = true;
+            return { ...st, jenisKelamin: "L" };
+          }
+        }
+        return st;
+      });
+      if (audreyChanged) {
+        saveAppData(normalized);
+      }
+      try {
+        const rawSess = localStorage.getItem(SESSION_KEY);
+        if (rawSess) {
+          const parsedSess = JSON.parse(rawSess) as ActiveSession;
+          if (
+            parsedSess?.student &&
+            (parsedSess.student.id === "stu-vi-6" ||
+              parsedSess.student.nama.toLowerCase().includes("audrey"))
+          ) {
+            parsedSess.student.jenisKelamin = "L";
+            localStorage.setItem(SESSION_KEY, JSON.stringify(parsedSess));
+          }
+        }
+      } catch {
+        // ignore session parse errors
+      }
+      localStorage.setItem(AUDREY_GENDER_FIX_MIGRATION_KEY, "1");
+    }
+
     return normalized;
   } catch {
     return structuredClone(baseData);
@@ -411,6 +496,9 @@ export function validateImportedData(raw: unknown): { ok: true; data: AppDataSta
       : DEFAULT_APP_DATA.remedialQuestions,
     students: obj.students as AppDataState["students"],
     submissions: Array.isArray(obj.submissions) ? (obj.submissions as AppDataState["submissions"]) : [],
+    taskSubmissions: Array.isArray(obj.taskSubmissions)
+      ? (obj.taskSubmissions as AppDataState["taskSubmissions"])
+      : [],
   });
   return { ok: true, data: merged };
 }

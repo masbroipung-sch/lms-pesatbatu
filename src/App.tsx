@@ -11,6 +11,7 @@ import {
   MAX_EXAM_ATTEMPTS,
   StudentSubmission,
   SubjectConfig,
+  TaskSubmission,
   UserRole,
 } from "./types/cbt";
 import {
@@ -32,6 +33,7 @@ import {
   flushPendingSyncQueue,
   mergeQuestionBanksBySubject,
   saveSubmissionToRealtimeDb,
+  saveTaskSubmissionToRealtimeDb,
   subscribeToRealtimeDatabase,
   updateSubmissionSheetsStatusInRealtimeDb,
 } from "./utils/firestoreSync";
@@ -123,6 +125,23 @@ export default function App() {
           if (!curr) return null;
           const updated = remoteSubmissions.find((r) => r.id === curr.id);
           return updated ? { ...curr, ...updated } : curr;
+        });
+      },
+      onTaskSubmissionsSnapshot: (remoteTasks) => {
+        if (!active) return;
+        setData((prev) => {
+          const remoteIds = new Set(remoteTasks.map((r) => r.id));
+          const pendingLocalOnly = (prev.taskSubmissions || []).filter(
+            (localTask) =>
+              !remoteIds.has(localTask.id) && localTask.firebaseSyncStatus !== "synced"
+          );
+          const mergedTasks = [...remoteTasks, ...pendingLocalOnly].sort(
+            (a, b) =>
+              new Date(a.waktuSelesai || 0).getTime() - new Date(b.waktuSelesai || 0).getTime()
+          );
+          const next = { ...prev, taskSubmissions: mergedTasks };
+          saveAppData(next);
+          return next;
         });
       },
       onSettingsSnapshot: (remoteSettings) => {
@@ -270,6 +289,10 @@ export default function App() {
       );
 
       if (mode === "remidial") {
+        if (!data.settings.aksesMenuRemidial) {
+          setAiNotice("Akses Remidial saat ini terkunci oleh Admin.");
+          return;
+        }
         const hasCompletedRemedial = matchingSubs.some((s) => isRemedialSubmission(s));
         if (hasCompletedRemedial) {
           return;
@@ -299,6 +322,10 @@ export default function App() {
       (!session?.student || isSameClass(getSubjectClass(found), session.student.kelas))
     ) {
       if (session?.student) {
+        if (mode === "remidial" && !data.settings.aksesMenuRemidial) {
+          setAiNotice("Akses Remidial saat ini terkunci oleh Admin.");
+          return;
+        }
         const matchingSubs = data.submissions.filter(
           (s) =>
             s.mataPelajaran === found.nama &&
@@ -444,6 +471,49 @@ export default function App() {
     }
   };
 
+  const handleSubmitTask = useCallback(
+    (taskSub: TaskSubmission) => {
+      if (!data.settings.aksesMenuTugas) {
+        setAiNotice("Akses Menu Tugas saat ini terkunci oleh Admin.");
+        return;
+      }
+
+      const priorCount = (data.taskSubmissions || []).filter(
+        (t) =>
+          t.mataPelajaran === taskSub.mataPelajaran &&
+          (t.studentId === taskSub.studentId ||
+            (t.namaSiswa.toLowerCase() === taskSub.namaSiswa.toLowerCase() &&
+              isSameClass(t.kelas, taskSub.kelas)))
+      ).length;
+
+      const enrichedTask: TaskSubmission = {
+        ...taskSub,
+        attemptNumber: priorCount + 1,
+        firebaseSyncStatus: "pending",
+      };
+
+      handleUpdateData((prev) => ({
+        ...prev,
+        taskSubmissions: [...(prev.taskSubmissions || []), enrichedTask],
+      }));
+
+      void saveTaskSubmissionToRealtimeDb(enrichedTask).then((res) => {
+        const nextStatus: TaskSubmission["firebaseSyncStatus"] = res.ok
+          ? "synced"
+          : "offline";
+        handleUpdateData((prev) => ({
+          ...prev,
+          taskSubmissions: (prev.taskSubmissions || []).map((item) =>
+            item.id === enrichedTask.id
+              ? { ...item, firebaseSyncStatus: nextStatus }
+              : item
+          ),
+        }));
+      });
+    },
+    [data.settings.aksesMenuTugas, data.taskSubmissions, handleUpdateData]
+  );
+
   const toggleTheme = () => {
     setTheme((prev) => (prev === "dark" ? "light" : "dark"));
   };
@@ -506,6 +576,7 @@ export default function App() {
         practiceQuestions={data.practiceQuestions}
         remedialQuestions={data.remedialQuestions}
         submissions={data.submissions}
+        taskSubmissions={data.taskSubmissions || []}
         inProgressExam={inProgressExam}
         initialResultSubmission={lastSubmittedResult}
         onClearInitialResult={() => setLastSubmittedResult(null)}
@@ -518,6 +589,7 @@ export default function App() {
         onToggleTheme={toggleTheme}
         onStartExam={(subject) => handleStartExam(subject, "utama")}
         onStartRemedial={(subject) => handleStartExam(subject, "remidial")}
+        onSubmitTask={handleSubmitTask}
         onResumeExam={handleResumeExam}
         onLogout={handleLogout}
       />

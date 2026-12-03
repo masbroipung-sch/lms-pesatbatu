@@ -7,8 +7,9 @@ import {
   StudentRecord,
   StudentSubmission,
   SubjectConfig,
-  TipeSoal,
   TPAnalysisItem,
+  TaskSubmission,
+  TipeSoal,
   ViolationLog,
 } from "../types/cbt";
 import { normalizeKelas } from "./classAccess";
@@ -26,8 +27,13 @@ const PENDING_SYNC_KEY = "cbt_emerald_v3_pending_rtdb_sync";
 type SyncRole = "admin" | "guru" | "system";
 
 interface PendingSyncItem {
-  kind: "create_submission" | "update_submission_review" | "update_submission_sheets";
+  kind:
+    | "create_submission"
+    | "update_submission_review"
+    | "update_submission_sheets"
+    | "create_task_submission";
   submission?: StudentSubmission;
+  taskSubmission?: TaskSubmission;
   examToken?: string;
   reviewerRole?: "guru" | "admin";
   submissionId?: string;
@@ -214,6 +220,36 @@ function buildHasilUjianPayload(sub: StudentSubmission, examToken?: string) {
   return { docId, payload };
 }
 
+function buildHasilTugasPayload(task: TaskSubmission) {
+  const docId = sanitizeDocId(task.id);
+  const analisisTP = stripUndefined(toArray<TPAnalysisItem>(task.analisisTP).slice(0, 60));
+  const detailJawaban = stripUndefined(
+    toArray<QuestionScoreDetail>(task.detailJawaban).slice(0, 150)
+  );
+  const nowMs = Date.now();
+  return {
+    docId,
+    payload: {
+      id: docId,
+      studentId: String(task.studentId || "stu-unknown").slice(0, 128),
+      namaSiswa: String(task.namaSiswa || "Siswa").slice(0, 120),
+      kelas: normalizeKelas(task.kelas || "Kelas V").slice(0, 40),
+      noAbsen: Math.max(1, Math.min(999, Math.round(Number(task.noAbsen) || 1))),
+      mataPelajaran: String(task.mataPelajaran || "Umum").slice(0, 120),
+      waktuSelesai: String(task.waktuSelesai || new Date().toISOString()).slice(0, 40),
+      skorAkhir: Math.max(0, Math.min(100, Number(task.skorAkhir) || 0)),
+      totalPoinDiperoleh: Math.max(0, Math.min(100, Number(task.totalPoinDiperoleh) || 0)),
+      totalPoinMaksimal: Math.max(1, Math.min(100, Number(task.totalPoinMaksimal) || 100)),
+      kktp: Math.max(0, Math.min(100, Number(task.kktp) || 75)),
+      attemptNumber: Math.max(1, Math.min(50, Math.round(Number(task.attemptNumber) || 1))),
+      detailJawaban,
+      analisisTP,
+      createdAt: nowMs,
+      updatedAt: nowMs,
+    },
+  };
+}
+
 function buildSanitizedSettingsPayload(settings: AppSettings): Record<string, unknown> {
   const adminHash = settings.passwordAdmin
     ? sha256Hex(settings.passwordAdmin)
@@ -234,6 +270,8 @@ function buildSanitizedSettingsPayload(settings: AppSettings): Record<string, un
     logoUrl: safeLogo.length <= 450000 ? safeLogo : "",
     tampilkanNilaiKeSiswa: Boolean(settings.tampilkanNilaiKeSiswa),
     googleSheetsAutoSend: settings.googleSheetsAutoSend !== false,
+    aksesMenuRemidial: Boolean(settings.aksesMenuRemidial),
+    aksesMenuTugas: Boolean(settings.aksesMenuTugas),
     passwordAdminHash: adminHash.slice(0, 128),
     passwordGuruHash: guruHash.slice(0, 128),
   };
@@ -410,6 +448,73 @@ function normalizeSubmissionFromRtdb(rawKey: string, d: Record<string, unknown>)
   };
 }
 
+function normalizeTaskSubmissionFromRtdb(
+  rawKey: string,
+  d: Record<string, unknown>
+): TaskSubmission {
+  const detailJawaban: QuestionScoreDetail[] = toArray<Record<string, unknown>>(
+    d.detailJawaban
+  ).map((item) => {
+    const tipe = (item.tipeSoal || TipeSoal.PG) as TipeSoal;
+    const rawAns = item.jawabanSiswa;
+    const jawabanSiswa: string | string[] =
+      tipe === TipeSoal.PG_KOMPLEKS
+        ? toArray<string>(rawAns)
+        : Array.isArray(rawAns)
+        ? rawAns.join(", ")
+        : String(rawAns ?? "");
+
+    const dinilaiOleh: QuestionScoreDetail["dinilaiOleh"] =
+      item.dinilaiOleh === "sistem" ||
+      item.dinilaiOleh === "ai" ||
+      item.dinilaiOleh === "guru" ||
+      item.dinilaiOleh === "menunggu"
+        ? item.dinilaiOleh
+        : "sistem";
+
+    return {
+      questionId: String(item.questionId || ""),
+      tipeSoal: tipe,
+      kodeTP: String(item.kodeTP || ""),
+      deskripsiTP: String(item.deskripsiTP || ""),
+      jawabanSiswa,
+      skorDiperoleh: Number(item.skorDiperoleh) || 0,
+      bobotMaksimal: Number(item.bobotMaksimal) || 0,
+      benar: Boolean(item.benar),
+      dinilaiOleh,
+      catatanAI: typeof item.catatanAI === "string" ? item.catatanAI : undefined,
+      catatanGuru: typeof item.catatanGuru === "string" ? item.catatanGuru : undefined,
+    };
+  });
+
+  const analisisTP = toArray<Record<string, unknown>>(d.analisisTP).map((tp) => ({
+    kodeTP: String(tp.kodeTP || ""),
+    deskripsiTP: String(tp.deskripsiTP || ""),
+    skorDiperoleh: Number(tp.skorDiperoleh) || 0,
+    bobotMaksimal: Number(tp.bobotMaksimal) || 0,
+    persentase: Number(tp.persentase) || 0,
+    tercapai: Boolean(tp.tercapai),
+  }));
+
+  return {
+    id: String(d.id || rawKey),
+    studentId: String(d.studentId || ""),
+    namaSiswa: String(d.namaSiswa || ""),
+    kelas: normalizeKelas(String(d.kelas || "Kelas V")),
+    noAbsen: Number(d.noAbsen) || 1,
+    mataPelajaran: String(d.mataPelajaran || ""),
+    waktuSelesai: String(d.waktuSelesai || ""),
+    skorAkhir: Number(d.skorAkhir) || 0,
+    totalPoinDiperoleh: Number(d.totalPoinDiperoleh) || 0,
+    totalPoinMaksimal: Number(d.totalPoinMaksimal) || 100,
+    kktp: Number(d.kktp) || 75,
+    attemptNumber: Number(d.attemptNumber) || 1,
+    detailJawaban,
+    analisisTP,
+    firebaseSyncStatus: "synced",
+  };
+}
+
 // Offline Queue helpers
 function loadPendingQueue(): PendingSyncItem[] {
   try {
@@ -470,6 +575,39 @@ export async function saveSubmissionToRealtimeDb(
       kind: "create_submission",
       submission: sub,
       examToken,
+      queuedAt: Date.now(),
+    });
+    return { ok: false, error: info.error };
+  }
+}
+
+export async function saveTaskSubmissionToRealtimeDb(
+  taskSub: TaskSubmission
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const runtime = getFirebaseRuntime();
+  if (!runtime) {
+    enqueuePendingSync({
+      kind: "create_task_submission",
+      taskSubmission: taskSub,
+      queuedAt: Date.now(),
+    });
+    return { ok: false, error: "Sinkronisasi Firebase sedang nonaktif; tersimpan lokal." };
+  }
+
+  const { docId, payload } = buildHasilTugasPayload(taskSub);
+  const path = `hasil_tugas/${docId}`;
+  try {
+    await withTimeout(
+      set(ref(runtime.rtdb, path), payload),
+      9000,
+      "Koneksi ke Firebase Realtime Database timeout saat menyimpan tugas."
+    );
+    return { ok: true };
+  } catch (error) {
+    const info = handleRealtimeDbError(error, OperationType.CREATE, path);
+    enqueuePendingSync({
+      kind: "create_task_submission",
+      taskSubmission: taskSub,
       queuedAt: Date.now(),
     });
     return { ok: false, error: info.error };
@@ -907,6 +1045,14 @@ export async function flushPendingSyncQueue(): Promise<number> {
       } catch (err) {
         handleRealtimeDbError(err, OperationType.UPDATE, `hasil_ujian/${item.submissionId}`);
       }
+    } else if (item.kind === "create_task_submission" && item.taskSubmission) {
+      const { docId, payload } = buildHasilTugasPayload(item.taskSubmission);
+      try {
+        await withTimeout(set(ref(runtime.rtdb, `hasil_tugas/${docId}`), payload), 8000);
+        ok = true;
+      } catch (err) {
+        handleRealtimeDbError(err, OperationType.CREATE, `hasil_tugas/${docId}`);
+      }
     }
 
     if (ok) {
@@ -987,6 +1133,7 @@ export function mergeQuestionBanksBySubject(
 
 export interface RealtimeDbCallbacks {
   onSubmissionsSnapshot: (remoteSubmissions: StudentSubmission[]) => void;
+  onTaskSubmissionsSnapshot?: (remoteTasks: TaskSubmission[]) => void;
   onSettingsSnapshot: (remoteSettings: Partial<AppSettings>) => void;
   onSubjectsSnapshot: (remoteSubjects: SubjectConfig[]) => void;
   onStudentsSnapshot: (remoteStudents: StudentRecord[]) => void;
@@ -1129,6 +1276,30 @@ export function subscribeToRealtimeDatabase(callbacks: RealtimeDbCallbacks): () 
   );
   unsubscribers.push(unsubBanks);
 
+  // 4. Real-time /hasil_tugas listener (nilai Tugas siswa skala 100)
+  if (callbacks.onTaskSubmissionsSnapshot) {
+    const onTaskCb = callbacks.onTaskSubmissionsSnapshot;
+    const unsubTasks = onValue(
+      ref(runtime.rtdb, "hasil_tugas"),
+      (snapshot) => {
+        const val = snapshot.val() as Record<string, Record<string, unknown>> | null;
+        const list: TaskSubmission[] = [];
+        if (val && typeof val === "object") {
+          for (const [key, item] of Object.entries(val)) {
+            if (item && typeof item === "object") {
+              list.push(normalizeTaskSubmissionFromRtdb(key, item));
+            }
+          }
+        }
+        onTaskCb(list);
+      },
+      (error) => {
+        handleRealtimeDbError(error, OperationType.LIST, "hasil_tugas");
+      }
+    );
+    unsubscribers.push(unsubTasks);
+  }
+
   return () => {
     unsubscribers.forEach((u) => {
       try {
@@ -1143,6 +1314,10 @@ export function subscribeToRealtimeDatabase(callbacks: RealtimeDbCallbacks): () 
 export const RTDB_RULES_REFERENCE = `{
   "rules": {
     "hasil_ujian": {
+      ".read": true,
+      ".write": true
+    },
+    "hasil_tugas": {
       ".read": true,
       ".write": true
     },

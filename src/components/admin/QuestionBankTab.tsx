@@ -263,32 +263,32 @@ export function QuestionBankTab({
             Bank Soal & Tujuan Pembelajaran (TP)
           </h2>
           <p className="text-xs text-emerald-800/75 dark:text-emerald-200/75">
-            Kelola soal Ujian Resmi, Latihan Mandiri, dan Paket Remidial ({REMEDIAL_QUESTION_COUNT} soal per mata pelajaran).
+            Kelola soal Ujian Resmi, Tugas (total nilai otomatis 100), dan Paket Remidial ({REMEDIAL_QUESTION_COUNT} soal per mata pelajaran).
           </p>
         </div>
 
         <button
           type="button"
           onClick={openCreateModal}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
+          className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
         >
           <Plus size={16} />
           <span>
             {bankMode === "ujian"
               ? "Tambah Soal Ujian"
               : bankMode === "latihan"
-              ? "Tambah Soal Latihan"
+              ? "Tambah Soal Tugas"
               : "Tambah Soal Remidial"}
           </span>
         </button>
       </div>
 
-      {/* Mode Switcher: Ujian Resmi vs Latihan Mandiri vs Remidial */}
-      <div className="inline-flex flex-wrap p-1 rounded-xl bg-emerald-950/6 dark:bg-emerald-950/50 border border-emerald-600/15 gap-1">
+      {/* Mode Switcher: Ujian Resmi vs Tugas vs Remidial */}
+      <div className="inline-flex flex-wrap p-1.5 rounded-2xl bg-emerald-950/6 dark:bg-emerald-950/50 border border-emerald-600/15 gap-1">
         <button
           type="button"
           onClick={() => setBankMode("ujian")}
-          className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+          className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
             bankMode === "ujian"
               ? "bg-emerald-600 text-white shadow-sm"
               : "text-emerald-900/75 dark:text-emerald-100/75 hover:text-emerald-950 dark:hover:text-white"
@@ -299,18 +299,18 @@ export function QuestionBankTab({
         <button
           type="button"
           onClick={() => setBankMode("latihan")}
-          className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+          className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
             bankMode === "latihan"
               ? "bg-emerald-600 text-white shadow-sm"
               : "text-emerald-900/75 dark:text-emerald-100/75 hover:text-emerald-950 dark:hover:text-white"
           }`}
         >
-          Soal Latihan Mandiri ({practiceQuestions.length})
+          Soal Tugas ({practiceQuestions.length})
         </button>
         <button
           type="button"
           onClick={() => setBankMode("remidial")}
-          className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+          className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
             bankMode === "remidial"
               ? "bg-amber-600 text-white shadow-sm"
               : "text-emerald-900/75 dark:text-emerald-100/75 hover:text-emerald-950 dark:hover:text-white"
@@ -321,7 +321,7 @@ export function QuestionBankTab({
       </div>
 
       {bankMode === "remidial" && (
-        <div className="rounded-2xl liquid-glass border-amber-500/35 bg-amber-50/75 dark:bg-amber-950/25 px-4 py-3.5 text-xs text-amber-950 dark:text-amber-100 space-y-1.5">
+        <div className="rounded-3xl liquid-glass border-amber-500/35 bg-amber-50/75 dark:bg-amber-950/25 px-4 py-3.5 text-xs text-amber-950 dark:text-amber-100 space-y-1.5">
           <div className="font-bold flex items-center gap-2">
             <AlertTriangle size={15} className="text-amber-600 dark:text-amber-400 shrink-0" />
             <span>
@@ -343,7 +343,7 @@ export function QuestionBankTab({
       )}
 
       {/* Filters */}
-      <div className="liquid-glass rounded-2xl p-4 grid grid-cols-1 md:grid-cols-12 gap-3">
+      <div className="liquid-glass rounded-3xl p-4 grid grid-cols-1 md:grid-cols-12 gap-3">
         <div className="md:col-span-4 relative">
           <Search
             size={15}
@@ -354,7 +354,7 @@ export function QuestionBankTab({
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Cari pertanyaan, kode TP, atau deskripsi TP..."
-            className="w-full pl-9 pr-3 py-2 rounded-xl bg-white/80 dark:bg-emerald-950/60 border border-emerald-600/20 text-sm text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
         </div>
 
@@ -362,7 +362,7 @@ export function QuestionBankTab({
           <select
             value={filterSubject}
             onChange={(e) => setFilterSubject(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl bg-white/80 dark:bg-emerald-950/60 border border-emerald-600/20 text-sm text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           >
             <option value="ALL">Semua Mata Pelajaran ({activeSourceList.length})</option>
             {subjects.map((s) => (
@@ -377,7 +377,7 @@ export function QuestionBankTab({
           <select
             value={filterClass}
             onChange={(e) => setFilterClass(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl bg-white/80 dark:bg-emerald-950/60 border border-emerald-600/20 text-sm text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           >
             <option value="ALL">Semua Kelas</option>
             {STANDARD_CLASSES.map((kls) => (
@@ -392,7 +392,7 @@ export function QuestionBankTab({
           <select
             value={filterType}
             onChange={(e) => setFilterType(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl bg-white/80 dark:bg-emerald-950/60 border border-emerald-600/20 text-sm text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           >
             <option value="ALL">Semua Tipe Soal</option>
             <option value={TipeSoal.PG}>Pilihan Ganda</option>
@@ -405,7 +405,7 @@ export function QuestionBankTab({
 
       {/* Question List */}
       {filteredQuestions.length === 0 ? (
-        <div className="liquid-glass rounded-2xl p-10 text-center space-y-2">
+        <div className="liquid-glass rounded-3xl p-10 text-center space-y-2">
           <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-50">
             Tidak ada soal yang sesuai dengan filter.
           </p>
@@ -418,7 +418,7 @@ export function QuestionBankTab({
           {filteredQuestions.map((q, index) => (
             <article
               key={q.id}
-              className="liquid-glass rounded-2xl p-5 flex flex-col md:flex-row md:items-start justify-between gap-4"
+              className="liquid-glass rounded-3xl p-5 flex flex-col md:flex-row md:items-start justify-between gap-4"
             >
               <div className="space-y-2 min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
@@ -491,7 +491,7 @@ export function QuestionBankTab({
                 <button
                   type="button"
                   onClick={() => openEditModal(q)}
-                  className="p-2 rounded-xl liquid-glass text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/15 cursor-pointer"
+                  className="min-w-[40px] min-h-[40px] p-2.5 rounded-2xl liquid-glass text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/15 cursor-pointer flex items-center justify-center"
                   title="Edit Soal"
                   aria-label="Edit Soal"
                 >
@@ -500,7 +500,7 @@ export function QuestionBankTab({
                 <button
                   type="button"
                   onClick={() => onDeleteQuestion(q.id, bankMode)}
-                  className="p-2 rounded-xl liquid-glass text-red-600 dark:text-red-400 hover:bg-red-500/15 cursor-pointer"
+                  className="min-w-[40px] min-h-[40px] p-2.5 rounded-2xl liquid-glass text-red-600 dark:text-red-400 hover:bg-red-500/15 cursor-pointer flex items-center justify-center"
                   title="Hapus Soal"
                   aria-label="Hapus Soal"
                 >
@@ -514,8 +514,8 @@ export function QuestionBankTab({
 
       {/* Modal Add/Edit Question */}
       {editingQuestion && (
-        <div className="fixed inset-0 z-50 bg-emerald-950/65 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="liquid-glass-strong rounded-2xl max-w-2xl w-full p-6 my-8 space-y-5 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="liquid-glass-strong rounded-3xl max-w-2xl w-full p-6 my-8 space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between gap-4 pb-3 border-b border-emerald-500/15">
               <h3 className="text-lg font-bold text-emerald-950 dark:text-emerald-50">
                 {editingQuestion.id ? "Edit Butir Soal" : "Tambah Soal Baru"}
@@ -523,7 +523,7 @@ export function QuestionBankTab({
               <button
                 type="button"
                 onClick={() => setEditingQuestion(null)}
-                className="p-1.5 rounded-lg hover:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 cursor-pointer"
+                className="p-2 rounded-xl hover:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 cursor-pointer"
               >
                 <X size={18} />
               </button>
@@ -547,7 +547,7 @@ export function QuestionBankTab({
                           : normalizeKelas(matched?.kelas),
                       });
                     }}
-                    className="w-full px-3 py-2 rounded-xl bg-white/85 dark:bg-emerald-950/60 border border-emerald-600/20 text-sm text-emerald-950 dark:text-emerald-50"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm text-emerald-950 dark:text-emerald-50"
                   >
                     {subjects.map((s) => (
                       <option key={s.id} value={s.nama}>
@@ -566,7 +566,7 @@ export function QuestionBankTab({
                     onChange={(e) =>
                       setEditingQuestion({ ...editingQuestion, kelas: e.target.value })
                     }
-                    className="w-full px-3 py-2 rounded-xl bg-white/85 dark:bg-emerald-950/60 border border-emerald-600/20 text-sm text-emerald-950 dark:text-emerald-50"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm text-emerald-950 dark:text-emerald-50"
                   >
                     {STANDARD_CLASSES.map((kls) => (
                       <option key={kls} value={kls}>
@@ -583,7 +583,7 @@ export function QuestionBankTab({
                   <select
                     value={editingQuestion.tipeSoal}
                     onChange={(e) => handleTypeChange(e.target.value as TipeSoal)}
-                    className="w-full px-3 py-2 rounded-xl bg-white/85 dark:bg-emerald-950/60 border border-emerald-600/20 text-sm text-emerald-950 dark:text-emerald-50"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm text-emerald-950 dark:text-emerald-50"
                   >
                     <option value={TipeSoal.PG}>Pilihan Ganda (PG)</option>
                     <option value={TipeSoal.PG_KOMPLEKS}>PG Kompleks (Checkbox)</option>
@@ -607,7 +607,7 @@ export function QuestionBankTab({
                         bobotSkor: Number(e.target.value) || 0,
                       })
                     }
-                    className="w-full px-3 py-2 rounded-xl bg-white/85 dark:bg-emerald-950/60 border border-emerald-600/20 text-sm font-mono-tabular text-emerald-950 dark:text-emerald-50"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm font-mono-tabular text-emerald-950 dark:text-emerald-50"
                   />
                 </div>
               </div>
@@ -624,7 +624,7 @@ export function QuestionBankTab({
                       setEditingQuestion({ ...editingQuestion, kodeTP: e.target.value })
                     }
                     placeholder="Contoh: TP.MTK.01"
-                    className="w-full px-3 py-2 rounded-xl bg-white/85 dark:bg-emerald-950/60 border border-emerald-600/20 text-sm font-mono-tabular text-emerald-950 dark:text-emerald-50"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm font-mono-tabular text-emerald-950 dark:text-emerald-50"
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -638,7 +638,7 @@ export function QuestionBankTab({
                       setEditingQuestion({ ...editingQuestion, deskripsiTP: e.target.value })
                     }
                     placeholder="Kompetensi yang diukur oleh soal ini..."
-                    className="w-full px-3 py-2 rounded-xl bg-white/85 dark:bg-emerald-950/60 border border-emerald-600/20 text-sm text-emerald-950 dark:text-emerald-50"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm text-emerald-950 dark:text-emerald-50"
                   />
                 </div>
               </div>
@@ -659,7 +659,7 @@ export function QuestionBankTab({
                     setEditingQuestion({ ...editingQuestion, pertanyaan: e.target.value })
                   }
                   placeholder="Tuliskan teks bacaan, stimulus, atau pertanyaan soal di sini..."
-                  className="w-full px-3 py-2 rounded-xl bg-white/85 dark:bg-emerald-950/60 border border-emerald-600/20 text-sm leading-relaxed whitespace-pre-wrap text-emerald-950 dark:text-emerald-50"
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm leading-relaxed whitespace-pre-wrap text-emerald-950 dark:text-emerald-50"
                 />
               </div>
 
@@ -745,7 +745,7 @@ export function QuestionBankTab({
                             });
                           }}
                           placeholder={`Opsi ${String.fromCharCode(65 + idx)} (mendukung baris baru / Enter)`}
-                          className="flex-1 px-3 py-2 rounded-xl bg-white/85 dark:bg-emerald-950/60 border border-emerald-600/20 text-sm leading-relaxed whitespace-pre-wrap text-emerald-950 dark:text-emerald-50"
+                          className="flex-1 px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm leading-relaxed whitespace-pre-wrap text-emerald-950 dark:text-emerald-50"
                         />
                         {editingQuestion.opsiJawaban.length > 2 && (
                           <button
@@ -759,7 +759,7 @@ export function QuestionBankTab({
                                 opsiJawaban: nextOpts,
                               });
                             }}
-                            className="p-2 mt-1 text-red-600 hover:bg-red-500/10 rounded-lg cursor-pointer"
+                            className="p-2 mt-1 text-red-600 hover:bg-red-500/10 rounded-xl cursor-pointer"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -782,7 +782,7 @@ export function QuestionBankTab({
                       setEditingQuestion({ ...editingQuestion, kunciJawaban: e.target.value })
                     }
                     placeholder="Contoh: oksigen|o2"
-                    className="w-full px-3 py-2 rounded-xl bg-white/85 dark:bg-emerald-950/60 border border-emerald-600/20 text-sm text-emerald-950 dark:text-emerald-50"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm text-emerald-950 dark:text-emerald-50"
                   />
                 </div>
               )}
@@ -799,7 +799,7 @@ export function QuestionBankTab({
                       setEditingQuestion({ ...editingQuestion, kunciJawaban: e.target.value })
                     }
                     placeholder="Jawaban ideal sebagai acuan..."
-                    className="w-full px-3 py-2 rounded-xl bg-white/85 dark:bg-emerald-950/60 border border-emerald-600/20 text-sm leading-relaxed whitespace-pre-wrap text-emerald-950 dark:text-emerald-50"
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm leading-relaxed whitespace-pre-wrap text-emerald-950 dark:text-emerald-50"
                   />
                 </div>
               )}
@@ -816,12 +816,12 @@ export function QuestionBankTab({
                     setEditingQuestion({ ...editingQuestion, rubrik: e.target.value })
                   }
                   placeholder="Jelaskan rincian poin atau kriteria penilaian esai..."
-                  className="w-full px-3 py-2 rounded-xl bg-white/85 dark:bg-emerald-950/60 border border-emerald-600/20 text-sm leading-relaxed whitespace-pre-wrap text-emerald-950 dark:text-emerald-50"
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm leading-relaxed whitespace-pre-wrap text-emerald-950 dark:text-emerald-50"
                 />
               </div>
 
               {formError && (
-                <div className="rounded-xl bg-red-500/10 border border-red-500/25 px-3.5 py-2 text-xs text-red-700 dark:text-red-300">
+                <div className="rounded-2xl bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 text-xs text-red-700 dark:text-red-300">
                   {formError}
                 </div>
               )}
@@ -830,13 +830,13 @@ export function QuestionBankTab({
                 <button
                   type="button"
                   onClick={() => setEditingQuestion(null)}
-                  className="px-4 py-2 rounded-xl liquid-glass text-sm font-semibold text-emerald-900 dark:text-emerald-100 cursor-pointer"
+                  className="min-h-[44px] px-4 py-2 rounded-2xl liquid-glass text-sm font-semibold text-emerald-900 dark:text-emerald-100 cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
+                  className="min-h-[44px] px-5 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
                 >
                   Simpan Soal
                 </button>

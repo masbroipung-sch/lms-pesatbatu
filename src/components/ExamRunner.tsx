@@ -594,7 +594,7 @@ export function ExamRunner({
   if (!currentQuestion) {
     return (
       <div className="min-h-screen emerald-ambient-canvas flex items-center justify-center p-6">
-        <div className="liquid-glass-strong rounded-2xl p-8 max-w-md text-center space-y-4">
+        <div className="liquid-glass-strong rounded-3xl p-8 max-w-md text-center space-y-4">
           <AlertCircle size={32} className="mx-auto text-amber-600" />
           <h2 className="text-lg font-bold text-emerald-950 dark:text-emerald-50">
             Belum Ada Soal pada Mata Pelajaran Ini
@@ -610,7 +610,7 @@ export function ExamRunner({
               void exitFullscreenSafe();
               onExitWithoutSubmit();
             }}
-            className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold cursor-pointer"
+            className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
           >
             Kembali ke Dashboard
           </button>
@@ -631,8 +631,8 @@ export function ExamRunner({
       onDragStart={(e) => e.preventDefault()}
     >
       {/* Top Exam Header */}
-      <header className="sticky top-0 z-30 liquid-glass-strong border-b border-emerald-600/15 px-6 py-3.5">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+      <header className="sticky top-0 z-30 tg-topbar px-4 sm:px-6 py-3">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 sm:gap-4">
           <div className="min-w-0">
             <div className="text-xs text-emerald-700 dark:text-emerald-300 font-medium">
               {isRemedial ? "ASESMEN REMIDIAL (5 SOAL) · " : ""}
@@ -643,13 +643,13 @@ export function ExamRunner({
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {/* Anti-Cheat Status Indicator */}
             <div
-              className={`px-3 py-2 rounded-xl border flex items-center gap-1.5 text-xs font-semibold font-mono-tabular ${
+              className={`px-3 py-2 rounded-2xl border flex items-center gap-1.5 text-xs font-semibold font-mono-tabular ${
                 violationCount > 0
                   ? "bg-red-500/12 border-red-500/35 text-red-700 dark:text-red-300"
-                  : "bg-emerald-500/10 border-emerald-500/25 text-emerald-800 dark:text-emerald-200"
+                  : "bg-emerald-500/10 border-emerald-500/20 text-emerald-800 dark:text-emerald-200"
               }`}
               title="Sistem Keamanan Anti-Mencontek Aktif"
             >
@@ -663,7 +663,7 @@ export function ExamRunner({
               <button
                 type="button"
                 onClick={() => void handleEnterFullscreenFromGate()}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-800 dark:text-amber-200 text-xs font-semibold hover:bg-amber-500/25 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-amber-500/15 border border-amber-500/35 text-amber-800 dark:text-amber-200 text-xs font-semibold hover:bg-amber-500/25 cursor-pointer"
               >
                 <Maximize2 size={14} />
                 <span>Layar Penuh</span>
@@ -671,10 +671,10 @@ export function ExamRunner({
             )}
 
             <div
-              className={`px-4 py-2 rounded-xl border flex items-center gap-2 font-mono-tabular text-sm font-bold ${
+              className={`px-3.5 py-2 rounded-2xl border flex items-center gap-2 font-mono-tabular text-sm font-bold ${
                 isLowTime
                   ? "bg-red-500/10 border-red-500/30 text-red-700 dark:text-red-300"
-                  : "bg-emerald-500/10 border-emerald-500/25 text-emerald-800 dark:text-emerald-200"
+                  : "bg-emerald-500/10 border-emerald-500/20 text-emerald-800 dark:text-emerald-200"
               }`}
             >
               <Clock size={16} />
@@ -685,7 +685,7 @@ export function ExamRunner({
               type="button"
               onClick={() => setConfirmOpen(true)}
               disabled={isSubmitting || isLockedByCheat}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
             >
               <Send size={15} />
               <span>Kumpulkan Ujian</span>
@@ -695,9 +695,9 @@ export function ExamRunner({
       </header>
 
       {/* Main Two-Column Exam Workspace */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Question Stage */}
-        <section className="lg:col-span-8 liquid-glass-strong rounded-2xl p-6 md:p-8 space-y-6">
+        <section className="lg:col-span-8 liquid-glass-strong rounded-3xl p-5 sm:p-6 md:p-8 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-emerald-500/15">
             <div className="text-xs font-medium text-emerald-800/80 dark:text-emerald-200/80">
               Soal {currentIndex + 1} dari {questions.length} ·{" "}
@@ -724,7 +724,7 @@ export function ExamRunner({
           {/* Answer Input Area by Question Type */}
           <div className="pt-2">
             {currentQuestion.tipeSoal === TipeSoal.PG && (
-              <div className="space-y-3" role="radiogroup" aria-label="Pilihan Ganda">
+              <div className="space-y-2.5" role="radiogroup" aria-label="Pilihan Ganda">
                 {currentQuestion.opsiJawaban.map((opsi, idx) => {
                   const selected = answers[currentQuestion.id] === opsi;
                   const letter = String.fromCharCode(65 + idx);
@@ -736,14 +736,14 @@ export function ExamRunner({
                       onClick={() =>
                         setAnswers((prev) => ({ ...prev, [currentQuestion.id]: opsi }))
                       }
-                      className={`w-full text-left px-4 py-3.5 rounded-xl border transition-all flex items-start gap-3.5 cursor-pointer ${
+                      className={`w-full min-h-[48px] text-left px-4 py-3.5 rounded-2xl border flex items-start gap-3.5 cursor-pointer ${
                         selected
-                          ? "bg-emerald-600/12 border-emerald-600 text-emerald-950 dark:text-emerald-50 shadow-sm"
-                          : "bg-white/65 dark:bg-emerald-950/40 border-emerald-600/15 hover:border-emerald-500/45 text-emerald-900 dark:text-emerald-100"
+                          ? "bg-emerald-600/12 border-emerald-600 ring-1 ring-emerald-500/30 text-emerald-950 dark:text-emerald-50"
+                          : "bg-[#f4f9f6] dark:bg-[#0d221c] border-emerald-900/10 dark:border-white/10 hover:border-emerald-500/45 text-emerald-900 dark:text-emerald-100"
                       }`}
                     >
                       <span
-                        className={`w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-xs font-bold font-mono-tabular transition-colors ${
+                        className={`w-7 h-7 rounded-xl shrink-0 flex items-center justify-center text-xs font-bold font-mono-tabular ${
                           selected
                             ? "bg-emerald-600 text-white"
                             : "bg-emerald-950/8 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200"
@@ -761,7 +761,7 @@ export function ExamRunner({
             )}
 
             {currentQuestion.tipeSoal === TipeSoal.PG_KOMPLEKS && (
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
                   Pilih lebih dari satu jawaban yang menurut Anda benar:
                 </p>
@@ -777,14 +777,14 @@ export function ExamRunner({
                       type="button"
                       disabled={isLockedByCheat}
                       onClick={() => handleToggleCheckboxOption(currentQuestion.id, opsi)}
-                      className={`w-full text-left px-4 py-3.5 rounded-xl border transition-all flex items-start gap-3.5 cursor-pointer ${
+                      className={`w-full min-h-[48px] text-left px-4 py-3.5 rounded-2xl border flex items-start gap-3.5 cursor-pointer ${
                         checked
-                          ? "bg-emerald-600/12 border-emerald-600 text-emerald-950 dark:text-emerald-50 shadow-sm"
-                          : "bg-white/65 dark:bg-emerald-950/40 border-emerald-600/15 hover:border-emerald-500/45 text-emerald-900 dark:text-emerald-100"
+                          ? "bg-emerald-600/12 border-emerald-600 ring-1 ring-emerald-500/30 text-emerald-950 dark:text-emerald-50"
+                          : "bg-[#f4f9f6] dark:bg-[#0d221c] border-emerald-900/10 dark:border-white/10 hover:border-emerald-500/45 text-emerald-900 dark:text-emerald-100"
                       }`}
                     >
                       <span
-                        className={`w-6 h-6 rounded-md shrink-0 flex items-center justify-center border transition-colors mt-0.5 ${
+                        className={`w-6 h-6 rounded-lg shrink-0 flex items-center justify-center border mt-0.5 ${
                           checked
                             ? "bg-emerald-600 border-emerald-600 text-white"
                             : "bg-white dark:bg-emerald-950 border-emerald-600/30"
@@ -830,7 +830,7 @@ export function ExamRunner({
                   onPaste={blockInputClipboard}
                   onContextMenu={(e) => e.preventDefault()}
                   placeholder="Ketik jawaban singkat dengan jelas..."
-                  className="w-full px-4 py-3 rounded-xl bg-white/85 dark:bg-emerald-950/60 border border-emerald-600/25 text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-base select-text"
+                  className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/15 dark:border-white/15 text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 text-base select-text"
                 />
                 <p className="text-xs text-emerald-800/65 dark:text-emerald-200/65">
                   Penilaian otomatis bersifat toleran terhadap perbedaan huruf kapital atau huruf kecil. Fitur salin/tempel dinonaktifkan.
@@ -872,7 +872,7 @@ export function ExamRunner({
                   onPaste={blockInputClipboard}
                   onContextMenu={(e) => e.preventDefault()}
                   placeholder="Tuliskan penjelasan lengkap, langkah perhitungan, atau argumen Anda di sini..."
-                  className="w-full px-4 py-3 rounded-xl bg-white/85 dark:bg-emerald-950/60 border border-emerald-600/25 text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm md:text-base leading-relaxed whitespace-pre-wrap select-text"
+                  className="w-full px-4 py-3 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/15 dark:border-white/15 text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 text-sm md:text-base leading-relaxed whitespace-pre-wrap select-text"
                 />
                 <div className="flex items-center justify-between text-xs text-emerald-800/65 dark:text-emerald-200/65 font-mono-tabular">
                   <span>
@@ -904,7 +904,7 @@ export function ExamRunner({
               type="button"
               onClick={() => setCurrentIndex((prev) => Math.max(0, prev - 1))}
               disabled={currentIndex === 0 || isLockedByCheat}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl liquid-glass text-sm font-semibold text-emerald-900 dark:text-emerald-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2.5 rounded-2xl liquid-glass text-sm font-semibold text-emerald-900 dark:text-emerald-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
             >
               <ChevronLeft size={16} />
               <span>Sebelumnya</span>
@@ -914,7 +914,7 @@ export function ExamRunner({
               type="button"
               disabled={isLockedByCheat}
               onClick={() => toggleFlag(currentQuestion.id)}
-              className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold border transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2.5 rounded-2xl text-sm font-semibold border cursor-pointer ${
                 flagged.includes(currentQuestion.id)
                   ? "bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-200"
                   : "liquid-glass text-emerald-900 dark:text-emerald-100 hover:bg-amber-500/10"
@@ -933,7 +933,7 @@ export function ExamRunner({
                 onClick={() =>
                   setCurrentIndex((prev) => Math.min(questions.length - 1, prev + 1))
                 }
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
               >
                 <span>Berikutnya</span>
                 <ChevronRight size={16} />
@@ -943,7 +943,7 @@ export function ExamRunner({
                 type="button"
                 disabled={isLockedByCheat}
                 onClick={() => setConfirmOpen(true)}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
               >
                 <Send size={15} />
                 <span>Selesai & Kumpulkan</span>
@@ -953,7 +953,7 @@ export function ExamRunner({
         </section>
 
         {/* Right: Question Navigator Sidebar */}
-        <aside className="lg:col-span-4 liquid-glass rounded-2xl p-6 space-y-5">
+        <aside className="lg:col-span-4 liquid-glass rounded-3xl p-6 space-y-5">
           <div>
             <h3 className="text-base font-bold text-emerald-950 dark:text-emerald-50">
               Navigasi Nomor Soal
@@ -970,7 +970,7 @@ export function ExamRunner({
               const isFlag = flagged.includes(q.id);
 
               let colorClass =
-                "bg-white/75 dark:bg-emerald-950/50 border-emerald-600/20 text-emerald-900 dark:text-emerald-100";
+                "bg-[#f4f9f6] dark:bg-[#0d221c] border-emerald-900/12 dark:border-white/12 text-emerald-900 dark:text-emerald-100";
               if (isFlag) {
                 colorClass =
                   "bg-amber-500/20 border-amber-500/60 text-amber-900 dark:text-amber-100";
@@ -985,7 +985,7 @@ export function ExamRunner({
                   type="button"
                   disabled={isLockedByCheat}
                   onClick={() => setCurrentIndex(idx)}
-                  className={`h-11 rounded-xl border font-mono-tabular text-sm font-bold transition-all cursor-pointer ${colorClass} ${
+                  className={`h-11 rounded-2xl border font-mono-tabular text-sm font-bold cursor-pointer ${colorClass} ${
                     isCurrent ? "ring-2 ring-emerald-400 ring-offset-2 ring-offset-transparent" : ""
                   }`}
                 >
@@ -997,20 +997,20 @@ export function ExamRunner({
 
           <div className="pt-3 border-t border-emerald-500/15 space-y-2 text-xs text-emerald-800/80 dark:text-emerald-200/80">
             <div className="flex items-center gap-2.5">
-              <span className="w-4 h-4 rounded bg-emerald-600 inline-block shrink-0" />
+              <span className="w-4 h-4 rounded-md bg-emerald-600 inline-block shrink-0" />
               <span>Sudah Dijawab</span>
             </div>
             <div className="flex items-center gap-2.5">
-              <span className="w-4 h-4 rounded bg-amber-500/30 border border-amber-500 inline-block shrink-0" />
+              <span className="w-4 h-4 rounded-md bg-amber-500/30 border border-amber-500 inline-block shrink-0" />
               <span>Ditandai Ragu-ragu</span>
             </div>
             <div className="flex items-center gap-2.5">
-              <span className="w-4 h-4 rounded bg-white/80 dark:bg-emerald-950 border border-emerald-600/30 inline-block shrink-0" />
+              <span className="w-4 h-4 rounded-md bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-600/30 inline-block shrink-0" />
               <span>Belum Dijawab</span>
             </div>
           </div>
 
-          <div className="rounded-xl bg-emerald-950/5 dark:bg-emerald-900/35 border border-emerald-600/15 p-3.5 text-[11px] text-emerald-800/80 dark:text-emerald-200/80 space-y-1 leading-relaxed">
+          <div className="rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/10 dark:border-white/10 p-3.5 text-[11px] text-emerald-800/80 dark:text-emerald-200/80 space-y-1 leading-relaxed">
             <div className="font-bold text-emerald-900 dark:text-emerald-100 flex items-center gap-1.5">
               <ShieldCheck size={13} className="text-emerald-600 dark:text-emerald-400" />
               <span>Keamanan Ujian Aktif</span>
@@ -1028,7 +1028,7 @@ export function ExamRunner({
               void exitFullscreenSafe();
               onExitWithoutSubmit();
             }}
-            className="w-full py-2.5 px-4 rounded-xl border border-emerald-600/20 text-xs font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/10 transition-colors cursor-pointer"
+            className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl border border-emerald-900/15 dark:border-white/15 text-xs font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/10 cursor-pointer"
           >
             Keluar Sementara (Batalkan Sesi)
           </button>
@@ -1042,8 +1042,8 @@ export function ExamRunner({
         !isSubmitting &&
         !isLockedByCheat &&
         !fullscreenBlockedRef.current && (
-          <div className="fixed inset-0 z-50 bg-emerald-950/80 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="liquid-glass-strong rounded-2xl max-w-md w-full p-7 text-center space-y-4 border border-emerald-400/30">
+          <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="liquid-glass-strong rounded-3xl max-w-md w-full p-7 text-center space-y-4 border border-emerald-400/30">
               <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-300 flex items-center justify-center mx-auto">
                 <Maximize2 size={24} />
               </div>
@@ -1058,7 +1058,7 @@ export function ExamRunner({
               <button
                 type="button"
                 onClick={() => void handleEnterFullscreenFromGate()}
-                className="w-full py-3 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold cursor-pointer transition-colors"
+                className="w-full min-h-[46px] py-3 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold cursor-pointer"
               >
                 Aktifkan Layar Penuh & Mulai Ujian
               </button>
@@ -1069,18 +1069,18 @@ export function ExamRunner({
       {/* Anti-Cheat Strike 1 & 2 Hard Warning Modal */}
       {warningStrike !== null && warningStrike < MAX_VIOLATIONS && !isSubmitting && (
         <div
-          className="fixed inset-0 z-50 bg-red-950/75 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-red-950/75 backdrop-blur-xs flex items-center justify-center p-4"
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="anti-cheat-warning-title"
         >
-          <div className="liquid-glass-strong rounded-2xl max-w-md w-full p-7 text-center space-y-5 border-2 border-red-500/60 shadow-2xl">
+          <div className="liquid-glass-strong rounded-3xl max-w-md w-full p-7 text-center space-y-5 border-2 border-red-500/60">
             <div className="w-14 h-14 rounded-2xl bg-red-500/15 border border-red-500/35 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto">
               <AlertTriangle size={30} />
             </div>
 
             <div className="space-y-2">
-              <div className="inline-block px-3 py-1 rounded-lg bg-red-500/15 border border-red-500/30 text-xs font-bold font-mono-tabular text-red-700 dark:text-red-300">
+              <div className="inline-block px-3 py-1 rounded-xl bg-red-500/15 border border-red-500/30 text-xs font-bold font-mono-tabular text-red-700 dark:text-red-300">
                 PERINGATAN PELANGGARAN {warningStrike} / {MAX_VIOLATIONS}
               </div>
 
@@ -1097,7 +1097,7 @@ export function ExamRunner({
                 </p>
               )}
 
-              <p className="text-xs text-amber-800 dark:text-amber-200 bg-amber-500/12 border border-amber-500/30 rounded-xl px-3.5 py-2.5 leading-relaxed">
+              <p className="text-xs text-amber-800 dark:text-amber-200 bg-amber-500/12 border border-amber-500/30 rounded-2xl px-3.5 py-2.5 leading-relaxed">
                 {warningStrike === 2
                   ? "Ini adalah peringatan terakhir! Jika Anda melakukan pelanggaran sekali lagi (ke-3), ujian akan terkunci dan otomatis terkirim."
                   : "Pelanggaran tercatat oleh sistem. Batas maksimal adalah 3 kali pelanggaran sebelum ujian terkunci dan dikirim otomatis."}
@@ -1107,7 +1107,7 @@ export function ExamRunner({
             <button
               type="button"
               onClick={() => void handleReturnToExam()}
-              className="w-full py-3 px-5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-bold shadow-md cursor-pointer transition-colors"
+              className="w-full min-h-[46px] py-3 px-5 rounded-2xl bg-red-600 hover:bg-red-700 text-white text-sm font-bold cursor-pointer"
             >
               Kembali ke Ujian
             </button>
@@ -1117,8 +1117,8 @@ export function ExamRunner({
 
       {/* Submission Confirmation Modal */}
       {confirmOpen && (
-        <div className="fixed inset-0 z-50 bg-emerald-950/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="liquid-glass-strong rounded-2xl max-w-md w-full p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="liquid-glass-strong rounded-3xl max-w-md w-full p-6 space-y-4">
             <h3 className="text-lg font-bold text-emerald-950 dark:text-emerald-50">
               Konfirmasi Pengumpulan Ujian
             </h3>
@@ -1131,7 +1131,7 @@ export function ExamRunner({
               menjalankan AI Auto-Grading untuk soal uraian.
             </p>
             {answeredCount < questions.length && (
-              <div className="rounded-xl bg-amber-500/15 border border-amber-500/30 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200 font-medium">
+              <div className="rounded-2xl bg-amber-500/15 border border-amber-500/30 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200 font-medium">
                 Masih ada {questions.length - answeredCount} soal yang belum diisi.
               </div>
             )}
@@ -1139,14 +1139,14 @@ export function ExamRunner({
               <button
                 type="button"
                 onClick={() => setConfirmOpen(false)}
-                className="px-4 py-2 rounded-xl liquid-glass text-sm font-semibold text-emerald-900 dark:text-emerald-100 cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-2xl liquid-glass text-sm font-semibold text-emerald-900 dark:text-emerald-100 cursor-pointer"
               >
                 Periksa Kembali
               </button>
               <button
                 type="button"
                 onClick={() => void handleSubmitExam()}
-                className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
+                className="min-h-[44px] px-5 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
               >
                 Ya, Kumpulkan Sekarang
               </button>
@@ -1157,8 +1157,8 @@ export function ExamRunner({
 
       {/* AI Grading & Auto-Submit Loading Overlay */}
       {isSubmitting && (
-        <div className="fixed inset-0 z-50 bg-emerald-950/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="liquid-glass-strong rounded-2xl max-w-sm w-full p-7 text-center space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="liquid-glass-strong rounded-3xl max-w-sm w-full p-7 text-center space-y-4">
             {isLockedByCheat ? (
               <ShieldAlert size={34} className="mx-auto text-red-500 animate-pulse" />
             ) : (

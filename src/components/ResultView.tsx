@@ -4,6 +4,7 @@ import {
   Award,
   CheckCircle2,
   Clock,
+  Lock,
   RefreshCw,
   ShieldAlert,
   Sparkles,
@@ -20,6 +21,7 @@ interface ResultViewProps {
   questions: Question[];
   tampilkanNilaiKeSiswa: boolean;
   labelLaporanHasil?: string;
+  canAccessRemidial?: boolean;
   onOpenRemedialMenu?: () => void;
   onBack: () => void;
 }
@@ -30,6 +32,7 @@ export function ResultView({
   questions,
   tampilkanNilaiKeSiswa,
   labelLaporanHasil,
+  canAccessRemidial = true,
   onOpenRemedialMenu,
   onBack,
 }: ResultViewProps) {
@@ -56,7 +59,7 @@ export function ResultView({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl liquid-glass text-sm font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/10 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-2xl liquid-glass text-sm font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/10 cursor-pointer"
         >
           <ArrowLeft size={16} />
           <span>Kembali ke Daftar</span>
@@ -69,7 +72,7 @@ export function ResultView({
       </div>
 
       {/* Hero Score Summary */}
-      <section className="emerald-hero-surface rounded-2xl p-6 md:p-8 text-white">
+      <section className="emerald-hero-surface rounded-3xl p-6 md:p-8 text-white">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-emerald-200">
@@ -202,7 +205,7 @@ export function ResultView({
 
       {/* Ajakan Menu Remidial jika belum mencapai KKM */}
       {remStatus.status === "perlu_remidial" && onOpenRemedialMenu && (
-        <section className="rounded-2xl liquid-glass border-amber-500/40 bg-amber-50/85 dark:bg-amber-950/30 p-5 flex flex-wrap items-center justify-between gap-4">
+        <section className="rounded-3xl liquid-glass border-amber-500/40 bg-amber-50/85 dark:bg-amber-950/30 p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0">
             <AlertTriangle size={20} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
             <div className="space-y-0.5">
@@ -210,24 +213,34 @@ export function ResultView({
                 Status Remidial: Anda Perlu Mengikuti Remidial ({submission.mataPelajaran})
               </h3>
               <p className="text-xs text-amber-900/80 dark:text-amber-200/80">
-                Nilai Anda ({remStatus.skorAsli}) belum mencapai KKM ({submission.kktp}). Kerjakan 5 soal di Menu Remidial agar Nilai Final otomatis menjadi KKM ({submission.kktp}).
+                Nilai Anda ({remStatus.skorAsli}) belum mencapai KKM ({submission.kktp}). Kerjakan 5 soal di menu Remidial agar Nilai Final otomatis menjadi KKM ({submission.kktp}).
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onOpenRemedialMenu}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold shrink-0 cursor-pointer"
-          >
-            <RefreshCw size={15} />
-            <span>Buka Menu Remidial (5 Soal)</span>
-          </button>
+          {canAccessRemidial ? (
+            <button
+              type="button"
+              onClick={onOpenRemedialMenu}
+              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold shrink-0 cursor-pointer"
+            >
+              <RefreshCw size={15} />
+              <span>Buka Remidial (5 Soal)</span>
+            </button>
+          ) : (
+            <div
+              className="inline-flex items-center justify-center p-2.5 rounded-2xl bg-amber-500/15 border border-amber-500/35 text-amber-900 dark:text-amber-100 shrink-0"
+              title="Remidial terkunci"
+              aria-label="Remidial terkunci"
+            >
+              <Lock size={16} />
+            </div>
+          )}
         </section>
       )}
 
       {/* Catatan Pelanggaran Anti-Cheat (jika ada) */}
       {(submission.autoSubmitPelanggaran || (submission.jumlahPelanggaran || 0) > 0) && (
-        <section className="rounded-2xl liquid-glass border-red-500/40 bg-red-50/80 dark:bg-red-950/30 p-5 space-y-3">
+        <section className="rounded-3xl liquid-glass border-red-500/40 bg-red-50/80 dark:bg-red-950/30 p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-red-700 dark:text-red-300">
               <ShieldAlert size={20} className="shrink-0" />
@@ -277,7 +290,7 @@ export function ResultView({
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Kotak 1: TP Sudah Tercapai (Hijau) */}
-          <div className="rounded-2xl liquid-glass border-emerald-500/30 bg-emerald-50/75 dark:bg-emerald-950/45 p-6">
+          <div className="rounded-3xl liquid-glass border-emerald-500/30 bg-emerald-50/75 dark:bg-emerald-950/45 p-6">
             <div className="flex items-center justify-between gap-3 pb-4 border-b border-emerald-500/20">
               <div className="flex items-center gap-2.5">
                 <CheckCircle2 size={20} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -321,7 +334,7 @@ export function ResultView({
           </div>
 
           {/* Kotak 2: TP Belum Tercapai / Perlu Bimbingan (Kuning/Merah) */}
-          <div className="rounded-2xl liquid-glass border-amber-500/35 bg-amber-50/75 dark:bg-amber-950/25 p-6">
+          <div className="rounded-3xl liquid-glass border-amber-500/35 bg-amber-50/75 dark:bg-amber-950/25 p-6">
             <div className="flex items-center justify-between gap-3 pb-4 border-b border-amber-500/20">
               <div className="flex items-center gap-2.5">
                 <AlertTriangle size={20} className="text-amber-600 dark:text-amber-400 shrink-0" />
@@ -368,7 +381,7 @@ export function ResultView({
 
       {/* Detail Evaluasi Per Soal */}
       {canShowScore && (
-        <section className="liquid-glass rounded-2xl p-6 space-y-4">
+        <section className="liquid-glass rounded-3xl p-6 space-y-4">
           <h3 className="text-lg font-bold text-emerald-950 dark:text-emerald-50">
             Rincian Evaluasi &amp; Koreksi Jawaban
           </h3>

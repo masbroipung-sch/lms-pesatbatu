@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Award,
   BookOpen,
   Check,
   Cloud,
@@ -12,6 +13,7 @@ import {
   KeyRound,
   LayoutDashboard,
   Loader2,
+  Lock,
   LogOut,
   Moon,
   Plus,
@@ -23,6 +25,7 @@ import {
   Sun,
   Trash2,
   Type,
+  Unlock,
   Upload,
   Users,
   X,
@@ -52,10 +55,13 @@ import {
 } from "../utils/titleTypography";
 import { SchoolLogo } from "./SchoolLogo";
 import { SubjectIcon } from "./SubjectIcon";
+import { UserAvatar } from "./UserAvatar";
 import { getSubjectTheme } from "../utils/subjectThemes";
+import { inferStudentGender, normalizeStudentGender } from "../utils/avatar";
 import { QuestionBankTab, QuestionBankTarget } from "./admin/QuestionBankTab";
 import { SubmissionReviewTab } from "./admin/SubmissionReviewTab";
 import { FirebaseSettingsTab } from "./admin/FirebaseSettingsTab";
+import { RaportTab } from "./admin/RaportTab";
 import {
   GOOGLE_APPS_SCRIPT_TEMPLATE,
   sendSubmissionToSheetsWebhook,
@@ -96,6 +102,7 @@ type AdminTabId =
   | "bank_soal"
   | "data_siswa"
   | "koreksi_nilai"
+  | "nilai_raport"
   | "identitas_backup";
 
 type SettingsSubTabId = "identitas" | "teks" | "firebase" | "webhook" | "backup";
@@ -240,6 +247,33 @@ export function AdminPanel({
       ),
     }));
     void syncSubjectsToRealtimeDb(nextSubjects, actorRole);
+  };
+
+  const handleToggleStudentMenuAccess = (field: "aksesMenuRemidial" | "aksesMenuTugas") => {
+    if (!isAdmin) return;
+    const nextVal = !Boolean(data.settings[field]);
+    const nextSettings: AppSettings = {
+      ...data.settings,
+      [field]: nextVal,
+    };
+    onUpdateData((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        [field]: nextVal,
+      },
+    }));
+    setSettingsDraft((prev) => ({
+      ...prev,
+      [field]: nextVal,
+    }));
+    void syncSettingsToRealtimeDb(nextSettings, "admin");
+    const label = field === "aksesMenuRemidial" ? "Remidial" : "Tugas";
+    showToast(
+      nextVal
+        ? `Akses ${label} siswa DIBUKA & disinkronkan.`
+        : `Akses ${label} siswa DIKUNCI & disinkronkan.`
+    );
   };
 
   const handleGenerateToken = (subjectId: string, kode: string) => {
@@ -405,7 +439,7 @@ export function AdminPanel({
 
     showToast(
       target === "latihan"
-        ? "Butir soal latihan mandiri disimpan & disinkronkan."
+        ? "Butir soal tugas disimpan & disinkronkan."
         : target === "remidial"
         ? "Butir soal remidial disimpan & disinkronkan."
         : "Butir soal ujian disimpan ke Bank Soal & disinkronkan."
@@ -480,11 +514,13 @@ export function AdminPanel({
     e.preventDefault();
     if (!editingStudent || !editingStudent.nama.trim() || !editingStudent.kelas.trim()) return;
 
+    const cleanNama = editingStudent.nama.trim();
     const cleanStudent: StudentRecord = {
       id: editingStudent.id || `stu-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-      nama: editingStudent.nama.trim(),
+      nama: cleanNama,
       kelas: normalizeKelas(editingStudent.kelas),
       noAbsen: Math.max(1, Number(editingStudent.noAbsen) || 1),
+      jenisKelamin: inferStudentGender(cleanNama, editingStudent.jenisKelamin),
     };
 
     const exists = data.students.some((s) => s.id === cleanStudent.id);
@@ -513,17 +549,19 @@ export function AdminPanel({
     lines.forEach((line, idx) => {
       const parts = line.split(/[,;\t]/).map((p) => p.trim());
       if (parts.length >= 2 && parts[0] && parts[1]) {
+        const parsedGender = normalizeStudentGender(parts[3]);
         parsed.push({
           id: `stu-bulk-${Date.now()}-${idx}`,
           nama: parts[0],
           kelas: normalizeKelas(parts[1]),
           noAbsen: Math.max(1, Number(parts[2]) || idx + 1),
+          jenisKelamin: inferStudentGender(parts[0], parsedGender),
         });
       }
     });
 
     if (parsed.length === 0) {
-      showToast("Tidak ada baris valid. Gunakan format: Nama, Kelas, NoAbsen");
+      showToast("Tidak ada baris valid. Gunakan format: Nama, Kelas, NoAbsen, L/P");
       return;
     }
 
@@ -652,6 +690,8 @@ export function AdminPanel({
       passwordGuru: settingsDraft.passwordGuru.trim() || "guru123",
       googleSheetsWebhookUrl: cleanedWebhook,
       googleSheetsAutoSend: settingsDraft.googleSheetsAutoSend !== false,
+      aksesMenuRemidial: Boolean(settingsDraft.aksesMenuRemidial),
+      aksesMenuTugas: Boolean(settingsDraft.aksesMenuTugas),
       subjudulLogin: (settingsDraft.subjudulLogin || "").trim() || def.subjudulLogin,
       deskripsiLogin: (settingsDraft.deskripsiLogin || "").trim() || def.deskripsiLogin,
       judulKartuLogin: (settingsDraft.judulKartuLogin || "").trim() || def.judulKartuLogin,
@@ -890,40 +930,90 @@ export function AdminPanel({
   const navItems: Array<{
     id: AdminTabId;
     label: string;
+    shortLabel: string;
     icon: React.ReactNode;
     adminOnly?: boolean;
   }> = [
-    { id: "ringkasan", label: "Ringkasan", icon: <LayoutDashboard size={16} /> },
+    { id: "ringkasan", label: "Ringkasan", shortLabel: "Ringkas", icon: <LayoutDashboard size={17} /> },
     {
       id: "ujian_token",
       label: "Ujian & Token",
-      icon: <KeyRound size={16} />,
+      shortLabel: "Token",
+      icon: <KeyRound size={17} />,
       adminOnly: true,
     },
-    { id: "bank_soal", label: "Bank Soal & TP", icon: <BookOpen size={16} /> },
-    { id: "data_siswa", label: "Data Siswa", icon: <Users size={16} /> },
-    { id: "koreksi_nilai", label: "Nilai & Koreksi", icon: <FileSpreadsheet size={16} /> },
+    { id: "bank_soal", label: "Bank Soal & TP", shortLabel: "Soal", icon: <BookOpen size={17} /> },
+    { id: "data_siswa", label: "Data Siswa", shortLabel: "Siswa", icon: <Users size={17} /> },
+    { id: "koreksi_nilai", label: "Nilai & Koreksi", shortLabel: "Nilai", icon: <FileSpreadsheet size={17} /> },
+    { id: "nilai_raport", label: "Nilai Raport", shortLabel: "Raport", icon: <Award size={17} /> },
     {
       id: "identitas_backup",
       label: "Pengaturan",
-      icon: <Settings size={16} />,
+      shortLabel: "Setelan",
+      icon: <Settings size={17} />,
       adminOnly: true,
     },
   ];
 
   const inputClass =
-    "w-full px-3 py-2 rounded-lg bg-white dark:bg-emerald-950/60 border border-emerald-900/15 dark:border-white/15 text-sm text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500/40";
-  const cardClass =
-    "rounded-2xl bg-white/80 dark:bg-emerald-950/35 backdrop-blur-md border border-emerald-900/10 dark:border-white/10";
+    "w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500/40";
+  const cardClass = "rounded-3xl liquid-glass";
+  const visibleNavItems = navItems.filter((item) => !item.adminOnly || isAdmin);
 
   return (
     <div className="min-h-screen emerald-ambient-canvas flex flex-col lg:flex-row">
-      {/* Minimalist Sidebar */}
-      <aside className="w-full lg:w-64 shrink-0 bg-white/75 dark:bg-emerald-950/60 backdrop-blur-xl border-b lg:border-b-0 lg:border-r border-emerald-900/10 dark:border-white/10 p-4 flex flex-col justify-between gap-5 lg:sticky lg:top-0 lg:h-screen">
+      {/* Compact Telegram Top App Bar (Mobile & Tablet) */}
+      <header className="lg:hidden sticky top-0 z-30 tg-topbar px-4 py-2.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <SchoolLogo
+            logoUrl={data.settings.logoUrl}
+            schoolName={data.settings.namaSekolah}
+            size="sm"
+          />
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-emerald-950 dark:text-emerald-50 truncate">
+              {isAdmin ? "Admin Panel" : "Panel Guru"}
+            </div>
+            <div className="text-[11px] text-emerald-800/70 dark:text-emerald-200/70 truncate">
+              {data.settings.namaSekolah}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <UserAvatar
+            role={session.role}
+            name={session.displayName}
+            size="sm"
+            className="ring-2 ring-emerald-500/25"
+          />
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="min-w-[44px] min-h-[44px] rounded-2xl flex items-center justify-center hover:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 transition-colors cursor-pointer"
+            aria-label="Ubah tema"
+            title="Ubah tema"
+          >
+            {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+          </button>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="min-w-[44px] min-h-[44px] rounded-2xl flex items-center justify-center bg-red-500/10 hover:bg-red-500/20 text-red-700 dark:text-red-300 transition-colors cursor-pointer"
+            aria-label="Keluar akun"
+            title="Keluar akun"
+          >
+            <LogOut size={16} />
+          </button>
+        </div>
+      </header>
+
+      {/* Desktop Telegram Sidebar */}
+      <aside className="hidden lg:flex lg:w-72 shrink-0 liquid-glass-strong border-r border-emerald-900/10 dark:border-white/10 p-5 flex-col justify-between gap-6 lg:sticky lg:top-0 lg:h-screen rounded-none">
         <div className="space-y-6">
           {/* Brand Header */}
           <div className="flex items-center justify-between gap-2 px-1">
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-3 min-w-0">
               <SchoolLogo
                 logoUrl={data.settings.logoUrl}
                 schoolName={data.settings.namaSekolah}
@@ -942,58 +1032,59 @@ export function AdminPanel({
             <button
               type="button"
               onClick={onToggleTheme}
-              className="p-1.5 rounded-lg hover:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 transition-colors shrink-0 cursor-pointer"
+              className="min-w-[40px] min-h-[40px] rounded-2xl flex items-center justify-center hover:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 transition-colors shrink-0 cursor-pointer"
               aria-label="Ubah tema"
               title="Ubah tema"
             >
-              {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
             </button>
           </div>
 
           {/* Navigation */}
-          <nav className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0" aria-label="Menu Kontrol Admin">
-            {navItems
-              .filter((item) => !item.adminOnly || isAdmin)
-              .map((item) => {
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setActiveTab(item.id)}
-                    className={`shrink-0 lg:w-full px-3 py-2 rounded-xl text-[13px] font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                      active
-                        ? "bg-emerald-600 text-white shadow-sm"
-                        : "text-emerald-900/75 dark:text-emerald-100/75 hover:bg-emerald-500/10"
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      {item.icon}
-                      <span className="truncate">{item.label}</span>
+          <nav className="flex flex-col gap-1.5" aria-label="Menu Kontrol Admin">
+            {visibleNavItems.map((item) => {
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl text-[13px] font-semibold flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                    active
+                      ? "bg-emerald-600 text-white shadow-sm"
+                      : "text-emerald-900/75 dark:text-emerald-100/75 hover:bg-emerald-500/10"
+                  }`}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    {item.icon}
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.id === "koreksi_nilai" && pendingEssayCount > 0 && (
+                    <span
+                      className={`text-[11px] font-mono-tabular font-bold px-2 py-0.5 rounded-full ${
+                        active
+                          ? "bg-white/20 text-white"
+                          : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                      }`}
+                    >
+                      {pendingEssayCount}
                     </span>
-                    {item.id === "koreksi_nilai" && pendingEssayCount > 0 && (
-                      <span
-                        className={`text-[11px] font-mono-tabular font-bold px-1.5 py-0.5 rounded-md ${
-                          active
-                            ? "bg-white/20 text-white"
-                            : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                        }`}
-                      >
-                        {pendingEssayCount}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+                  )}
+                </button>
+              );
+            })}
           </nav>
         </div>
 
-        {/* Bottom Profile & Logout Card (Matches Student Dashboard) */}
-        <div className="rounded-2xl bg-[#022C22] text-white p-4 space-y-3.5 border border-emerald-500/25 shadow-lg">
+        {/* Bottom Profile & Logout Card */}
+        <div className="rounded-3xl bg-[#022C22] text-white p-4 space-y-3.5 border border-emerald-500/25 shadow-lg">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-emerald-600/40 border border-emerald-400/40 flex items-center justify-center font-bold text-sm shrink-0">
-              {isAdmin ? "A" : "G"}
-            </div>
+            <UserAvatar
+              role={session.role}
+              name={session.displayName}
+              size="md"
+              className="ring-2 ring-emerald-400/35"
+            />
             <div className="min-w-0">
               <div className="text-sm font-bold truncate">{session.displayName}</div>
               <div className="text-xs text-emerald-200/80">
@@ -1005,7 +1096,7 @@ export function AdminPanel({
           <button
             type="button"
             onClick={onLogout}
-            className="w-full py-2 px-3 rounded-xl bg-emerald-700/60 hover:bg-emerald-600 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="w-full min-h-[44px] py-2.5 px-3 rounded-2xl bg-emerald-700/60 hover:bg-emerald-600 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
             <LogOut size={14} />
             <span>Keluar Akun</span>
@@ -1013,14 +1104,44 @@ export function AdminPanel({
         </div>
       </aside>
 
+      {/* Floating Bottom Navigation Dock (Mobile & Tablet) */}
+      <nav
+        className="lg:hidden fixed bottom-3 left-3 right-3 z-40 mx-auto max-w-xl tg-floating-dock rounded-[26px] p-1.5 flex items-center gap-1 overflow-x-auto no-scrollbar"
+        aria-label="Navigasi Bawah Admin"
+      >
+        {visibleNavItems.map((item) => {
+          const active = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveTab(item.id)}
+              className={`relative min-w-[60px] flex-1 min-h-[48px] px-2 py-1.5 rounded-[20px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-all cursor-pointer shrink-0 ${
+                active
+                  ? "bg-emerald-600 text-white shadow-sm"
+                  : "text-emerald-900/75 dark:text-emerald-100/75 hover:bg-emerald-500/10"
+              }`}
+            >
+              {item.icon}
+              <span className="truncate max-w-full leading-tight">{item.shortLabel}</span>
+              {item.id === "koreksi_nilai" && pendingEssayCount > 0 && (
+                <span className="absolute top-1 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-white text-[9px] font-mono-tabular font-bold flex items-center justify-center">
+                  {pendingEssayCount}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
       {/* Main Content */}
-      <main className="flex-1 px-5 py-6 md:px-8 md:py-8 max-w-5xl w-full mx-auto space-y-6">
-        {/* Floating Toast Notification — selalu terlihat walau halaman di-scroll ke bawah */}
+      <main className="flex-1 px-4 py-5 md:px-8 md:py-8 pb-24 lg:pb-8 max-w-5xl w-full mx-auto space-y-6">
+        {/* Floating Toast Notification */}
         {toastMsg && (
           <div
             role="status"
             aria-live="polite"
-            className="fixed bottom-5 right-5 left-5 sm:left-auto z-50 max-w-md rounded-2xl bg-emerald-700 dark:bg-emerald-600 text-white px-4 py-3 text-xs sm:text-sm font-semibold flex items-center justify-between gap-3 shadow-2xl border border-emerald-400/40 animate-toast-in"
+            className="fixed bottom-24 lg:bottom-5 right-4 left-4 sm:left-auto z-50 max-w-md rounded-2xl bg-emerald-700 dark:bg-emerald-600 text-white px-4 py-3 text-xs sm:text-sm font-semibold flex items-center justify-between gap-3 shadow-2xl border border-emerald-400/40 animate-toast-in"
           >
             <span className="flex items-center gap-2.5 min-w-0">
               <span className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center shrink-0">
@@ -1031,7 +1152,7 @@ export function AdminPanel({
             <button
               type="button"
               onClick={() => setToastMsg("")}
-              className="p-1 hover:bg-white/20 rounded-lg shrink-0 cursor-pointer"
+              className="p-1.5 hover:bg-white/20 rounded-xl shrink-0 cursor-pointer"
               aria-label="Tutup notifikasi"
             >
               <X size={14} />
@@ -1076,7 +1197,7 @@ export function AdminPanel({
                   <button
                     type="button"
                     onClick={() => setActiveTab("ujian_token")}
-                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                    className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer"
                   >
                     Kelola Token
                   </button>
@@ -1084,7 +1205,7 @@ export function AdminPanel({
                   <button
                     type="button"
                     onClick={() => setActiveTab("bank_soal")}
-                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                    className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer"
                   >
                     Bank Soal &amp; TP
                   </button>
@@ -1092,9 +1213,16 @@ export function AdminPanel({
                 <button
                   type="button"
                   onClick={() => setActiveTab("koreksi_nilai")}
-                  className="px-3.5 py-2 rounded-xl border border-emerald-900/15 dark:border-white/15 text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/10 text-xs font-semibold transition-colors cursor-pointer"
+                  className="min-h-[44px] px-4 py-2.5 rounded-2xl border border-emerald-900/15 dark:border-white/15 text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/10 text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  Nilai & Koreksi ({pendingEssayCount})
+                  Nilai &amp; Koreksi ({pendingEssayCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("nilai_raport")}
+                  className="min-h-[44px] px-4 py-2.5 rounded-2xl border border-emerald-600/30 bg-emerald-500/10 text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/20 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Nilai Raport
                 </button>
               </div>
             </section>
@@ -1153,7 +1281,7 @@ export function AdminPanel({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex rounded-lg bg-emerald-950/5 dark:bg-white/5 p-0.5">
+                  <div className="inline-flex rounded-2xl bg-emerald-950/6 dark:bg-white/6 p-1 gap-0.5">
                     {["SEMUA", ...STANDARD_CLASSES].map((clsOpt) => {
                       const active = subjectClassFilter === clsOpt;
                       return (
@@ -1161,7 +1289,7 @@ export function AdminPanel({
                           key={clsOpt}
                           type="button"
                           onClick={() => setSubjectClassFilter(clsOpt)}
-                          className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                             active
                               ? "bg-white dark:bg-emerald-800 text-emerald-950 dark:text-white shadow-xs"
                               : "text-emerald-900/65 dark:text-emerald-100/65 hover:text-emerald-950"
@@ -1177,7 +1305,7 @@ export function AdminPanel({
                     <button
                       type="button"
                       onClick={handleGenerateAllTokens}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                      className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
                     >
                       <RefreshCw size={13} />
                       <span>Acak Semua</span>
@@ -1279,7 +1407,7 @@ export function AdminPanel({
                 <button
                   type="button"
                   onClick={handleGenerateAllTokens}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-900/15 dark:border-white/15 bg-white/75 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/10 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2.5 rounded-2xl border border-emerald-900/15 dark:border-white/15 bg-white/75 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/10 cursor-pointer"
                 >
                   <RefreshCw size={14} />
                   <span>Acak Semua Token</span>
@@ -1299,11 +1427,85 @@ export function AdminPanel({
                       aktif: true,
                     })
                   }
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
                 >
                   <Plus size={15} />
                   <span>Tambah Mapel</span>
                 </button>
+              </div>
+            </div>
+
+            {/* Kontrol Akses Menu Remidial & Tugas Siswa (Admin Only) */}
+            <div className={`${cardClass} p-5 space-y-3`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs sm:text-sm font-bold text-emerald-950 dark:text-emerald-50">
+                    Kontrol Akses Remidial &amp; Tugas Siswa
+                  </h3>
+                  <p className="text-[11px] text-emerald-800/70 dark:text-emerald-200/70">
+                    Secara bawaan menu Remidial dan Tugas terkunci. Buka akses di bawah saat siswa diizinkan mengerjakan.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="rounded-2xl border border-emerald-900/10 dark:border-white/10 bg-[#f4f9f6] dark:bg-[#0d221c] p-4 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-emerald-950 dark:text-emerald-50 flex items-center gap-1.5">
+                      {data.settings.aksesMenuRemidial ? (
+                        <Unlock size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      ) : (
+                        <Lock size={14} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                      )}
+                      <span>Remidial Siswa</span>
+                    </div>
+                    <div className="text-[11px] text-emerald-800/70 dark:text-emerald-200/70 mt-0.5">
+                      {data.settings.aksesMenuRemidial
+                        ? "Terbuka — Siswa dapat mengakses remidial"
+                        : "Terkunci — Menunggu izin Admin"}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleStudentMenuAccess("aksesMenuRemidial")}
+                    className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
+                      data.settings.aksesMenuRemidial
+                        ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                        : "bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 border border-amber-500/35"
+                    }`}
+                  >
+                    {data.settings.aksesMenuRemidial ? "Terbuka (Klik Kunci)" : "Terkunci (Klik Buka)"}
+                  </button>
+                </div>
+
+                <div className="rounded-2xl border border-emerald-900/10 dark:border-white/10 bg-[#f4f9f6] dark:bg-[#0d221c] p-4 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-emerald-950 dark:text-emerald-50 flex items-center gap-1.5">
+                      {data.settings.aksesMenuTugas ? (
+                        <Unlock size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      ) : (
+                        <Lock size={14} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                      )}
+                      <span>Tugas Siswa</span>
+                    </div>
+                    <div className="text-[11px] text-emerald-800/70 dark:text-emerald-200/70 mt-0.5">
+                      {data.settings.aksesMenuTugas
+                        ? "Terbuka — Siswa dapat mengerjakan tugas"
+                        : "Terkunci — Menunggu izin Admin"}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleStudentMenuAccess("aksesMenuTugas")}
+                    className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
+                      data.settings.aksesMenuTugas
+                        ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                        : "bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 border border-amber-500/35"
+                    }`}
+                  >
+                    {data.settings.aksesMenuTugas ? "Terbuka (Klik Kunci)" : "Terkunci (Klik Buka)"}
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -1320,7 +1522,7 @@ export function AdminPanel({
                     key={clsOpt}
                     type="button"
                     onClick={() => setSubjectClassFilter(clsOpt)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`min-h-[38px] px-3.5 py-1.5 rounded-2xl text-xs font-semibold transition-colors cursor-pointer ${
                       active
                         ? "bg-emerald-600 text-white"
                         : "bg-white/75 dark:bg-emerald-950/40 border border-emerald-900/10 dark:border-white/10 text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/10"
@@ -1475,7 +1677,7 @@ export function AdminPanel({
                 <button
                   type="button"
                   onClick={() => setBulkModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-900/15 dark:border-white/15 bg-white/75 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/10 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2.5 rounded-2xl border border-emerald-900/15 dark:border-white/15 bg-white/75 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/10 cursor-pointer"
                 >
                   <Upload size={14} />
                   <span>Impor Massal</span>
@@ -1483,9 +1685,15 @@ export function AdminPanel({
                 <button
                   type="button"
                   onClick={() =>
-                    setEditingStudent({ id: "", nama: "", kelas: "Kelas V", noAbsen: 1 })
+                    setEditingStudent({
+                      id: "",
+                      nama: "",
+                      kelas: "Kelas V",
+                      noAbsen: 1,
+                      jenisKelamin: "L",
+                    })
                   }
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
                 >
                   <Plus size={15} />
                   <span>Tambah Siswa</span>
@@ -1493,7 +1701,7 @@ export function AdminPanel({
               </div>
             </div>
 
-            <div className={`${cardClass} p-3 flex flex-col sm:flex-row sm:items-center gap-3`}>
+            <div className={`${cardClass} p-3.5 flex flex-col sm:flex-row sm:items-center gap-3`}>
               <div className="flex items-center gap-1 shrink-0 flex-wrap">
                 {["SEMUA", ...STANDARD_CLASSES].map((clsOpt) => {
                   const count =
@@ -1506,7 +1714,7 @@ export function AdminPanel({
                       key={clsOpt}
                       type="button"
                       onClick={() => setStudentClassFilter(clsOpt)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                         active
                           ? "bg-emerald-600 text-white"
                           : "text-emerald-900/75 dark:text-emerald-100/75 hover:bg-emerald-500/10"
@@ -1538,10 +1746,25 @@ export function AdminPanel({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-emerald-900/8 dark:divide-white/8">
-                    {filteredStudents.map((stu) => (
+                    {filteredStudents.map((stu) => {
+                      const stuGender = inferStudentGender(stu.nama, stu.jenisKelamin);
+                      return (
                       <tr key={stu.id} className="hover:bg-emerald-500/4">
                         <td className="py-2.5 px-4 font-medium text-emerald-950 dark:text-emerald-50">
-                          {stu.nama}
+                          <div className="flex items-center gap-2.5">
+                            <UserAvatar
+                              role={UserRole.SISWA}
+                              name={stu.nama}
+                              jenisKelamin={stuGender}
+                              size="sm"
+                            />
+                            <div className="min-w-0">
+                              <div className="truncate">{stu.nama}</div>
+                              <div className="text-[10px] text-emerald-800/60 dark:text-emerald-200/60 font-semibold">
+                                {stuGender === "P" ? "Perempuan" : "Laki-laki"}
+                              </div>
+                            </div>
+                          </div>
                         </td>
                         <td className="py-2.5 px-4 text-xs text-emerald-800 dark:text-emerald-200">
                           {stu.kelas}
@@ -1576,7 +1799,8 @@ export function AdminPanel({
                           </div>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1598,6 +1822,16 @@ export function AdminPanel({
           />
         )}
 
+        {/* TAB 5B: NILAI RAPORT (GURU & ADMIN) */}
+        {activeTab === "nilai_raport" && (
+          <RaportTab
+            students={data.students}
+            subjects={data.subjects}
+            submissions={data.submissions}
+            taskSubmissions={data.taskSubmissions || []}
+          />
+        )}
+
         {/* TAB 6: PENGATURAN (ADMIN ONLY) */}
         {activeTab === "identitas_backup" && isAdmin && (
           <div className="space-y-5">
@@ -1611,7 +1845,7 @@ export function AdminPanel({
             </div>
 
             {/* Sub-Tabs Segmented Control */}
-            <div className="inline-flex flex-wrap p-1 rounded-xl bg-emerald-950/6 dark:bg-white/6 border border-emerald-900/10 dark:border-white/10 gap-1">
+            <div className="inline-flex flex-wrap p-1.5 rounded-2xl bg-emerald-950/6 dark:bg-white/6 border border-emerald-900/10 dark:border-white/10 gap-1">
               {[
                 { id: "identitas", label: "Identitas & Akses", icon: <Settings size={14} /> },
                 { id: "teks", label: "Judul & Teks Halaman", icon: <Type size={14} /> },
@@ -1625,7 +1859,7 @@ export function AdminPanel({
                     key={sub.id}
                     type="button"
                     onClick={() => setSettingsSubTab(sub.id as SettingsSubTabId)}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                       active
                         ? "bg-white dark:bg-emerald-800 text-emerald-950 dark:text-white shadow-xs"
                         : "text-emerald-900/70 dark:text-emerald-100/70 hover:text-emerald-950 dark:hover:text-white"
@@ -1828,20 +2062,67 @@ export function AdminPanel({
                       </div>
                     </div>
 
-                    <label className="flex items-center gap-2.5 text-sm text-emerald-950 dark:text-emerald-50 cursor-pointer pt-1">
-                      <input
-                        type="checkbox"
-                        checked={settingsDraft.tampilkanNilaiKeSiswa}
-                        onChange={(e) =>
-                          setSettingsDraft({
-                            ...settingsDraft,
-                            tampilkanNilaiKeSiswa: e.target.checked,
-                          })
-                        }
-                        className="accent-emerald-600 w-4 h-4"
-                      />
-                      <span>Tampilkan skor akhir langsung ke siswa setelah selesai ujian</span>
-                    </label>
+                    <div className="pt-3 border-t border-emerald-900/10 dark:border-white/10 space-y-3">
+                      <label className="flex items-center gap-2.5 text-sm text-emerald-950 dark:text-emerald-50 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={settingsDraft.tampilkanNilaiKeSiswa}
+                          onChange={(e) =>
+                            setSettingsDraft({
+                              ...settingsDraft,
+                              tampilkanNilaiKeSiswa: e.target.checked,
+                            })
+                          }
+                          className="accent-emerald-600 w-4 h-4"
+                        />
+                        <span>Tampilkan skor akhir langsung ke siswa setelah selesai ujian</span>
+                      </label>
+
+                      <div className="rounded-xl border border-emerald-900/10 dark:border-white/10 bg-emerald-500/5 p-4 space-y-2.5">
+                        <div className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                          <Lock size={13} />
+                          <span>Izin Akses Remidial &amp; Tugas Siswa</span>
+                        </div>
+                        <p className="text-[11px] text-emerald-800/75 dark:text-emerald-200/75">
+                          Remidial dan Tugas secara default terkunci. Centang di bawah ini lalu klik Simpan Pengaturan (atau atur langsung dari menu Ujian &amp; Token).
+                        </p>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
+                          <label className="flex items-center gap-2.5 text-xs sm:text-sm text-emerald-950 dark:text-emerald-50 cursor-pointer rounded-lg bg-white/70 dark:bg-emerald-950/50 border border-emerald-900/10 dark:border-white/10 px-3 py-2.5">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(settingsDraft.aksesMenuRemidial)}
+                              onChange={(e) =>
+                                setSettingsDraft({
+                                  ...settingsDraft,
+                                  aksesMenuRemidial: e.target.checked,
+                                })
+                              }
+                              className="accent-emerald-600 w-4 h-4"
+                            />
+                            <span className="font-semibold">
+                              Buka Akses Remidial Siswa
+                            </span>
+                          </label>
+
+                          <label className="flex items-center gap-2.5 text-xs sm:text-sm text-emerald-950 dark:text-emerald-50 cursor-pointer rounded-lg bg-white/70 dark:bg-emerald-950/50 border border-emerald-900/10 dark:border-white/10 px-3 py-2.5">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(settingsDraft.aksesMenuTugas)}
+                              onChange={(e) =>
+                                setSettingsDraft({
+                                  ...settingsDraft,
+                                  aksesMenuTugas: e.target.checked,
+                                })
+                              }
+                              className="accent-emerald-600 w-4 h-4"
+                            />
+                            <span className="font-semibold">
+                              Buka Akses Tugas Siswa
+                            </span>
+                          </label>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 )}
 
@@ -2037,12 +2318,12 @@ export function AdminPanel({
 
                     <div className="pt-4 border-t border-emerald-900/10 dark:border-white/10 space-y-4">
                       <div className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                        Latihan Mandiri &amp; Panel Admin
+                        Tugas Siswa &amp; Panel Admin
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                         <div>
                           <label className="block text-xs font-semibold text-emerald-900 dark:text-emerald-100 mb-1">
-                            Label Atas Latihan Mandiri
+                            Label Atas Menu Tugas
                           </label>
                           <input
                             type="text"
@@ -2058,7 +2339,7 @@ export function AdminPanel({
                         </div>
                         <div>
                           <label className="block text-xs font-semibold text-emerald-900 dark:text-emerald-100 mb-1">
-                            Judul Utama Latihan Mandiri
+                            Judul Utama Menu Tugas
                           </label>
                           <input
                             type="text"
@@ -2074,7 +2355,7 @@ export function AdminPanel({
                         </div>
                         <div className="md:col-span-2">
                           <label className="block text-xs font-semibold text-emerald-900 dark:text-emerald-100 mb-1">
-                            Deskripsi Latihan Mandiri
+                            Deskripsi Menu Tugas
                           </label>
                           <textarea
                             rows={2}
@@ -2250,7 +2531,7 @@ export function AdminPanel({
                   <button
                     type="submit"
                     disabled={settingsSaveState.status === "saving"}
-                    className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-xs sm:text-sm font-semibold cursor-pointer disabled:opacity-65 shadow-sm ${
+                    className={`inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-2xl text-white text-xs sm:text-sm font-semibold cursor-pointer disabled:opacity-65 shadow-sm ${
                       settingsSaveState.status === "saving"
                         ? "bg-emerald-600"
                         : !hasUnsavedSettings &&
@@ -2294,7 +2575,7 @@ export function AdminPanel({
                       Unduh Satu File index.html Utuh (Siap Hosting Netlify / GitHub Pages / cPanel)
                     </h3>
                     <p className="text-xs text-emerald-800/70 dark:text-emerald-200/70 mt-0.5 leading-relaxed">
-                      Mengemas seluruh aplikasi CBT lengkap—desain, logo sekolah, koneksi Firebase Realtime Database, URL Google Sheets Webhook, token aktif, daftar siswa ({data.students.length} siswa), bank soal ujian ({data.questions.length} soal), latihan mandiri ({data.practiceQuestions.length} soal), dan soal remidial ({data.remedialQuestions.length} soal)—ke dalam 1 file <span className="font-mono font-semibold">index.html</span> mandiri tanpa perlu instalasi server.
+                      Mengemas seluruh aplikasi CBT lengkap—desain, logo sekolah, koneksi Firebase Realtime Database, URL Google Sheets Webhook, token aktif, daftar siswa ({data.students.length} siswa), bank soal ujian ({data.questions.length} soal), soal tugas ({data.practiceQuestions.length} soal), dan soal remidial ({data.remedialQuestions.length} soal)—ke dalam 1 file <span className="font-mono font-semibold">index.html</span> mandiri tanpa perlu instalasi server.
                     </p>
                   </div>
 
@@ -2315,7 +2596,7 @@ export function AdminPanel({
                       type="button"
                       onClick={() => void handleExportStandaloneHtml()}
                       disabled={exportingHtml}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-60 shadow-xs"
+                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-60 shadow-xs"
                     >
                       {exportingHtml ? (
                         <Loader2 size={15} className="animate-spin" />
@@ -2333,7 +2614,7 @@ export function AdminPanel({
                       type="button"
                       onClick={handleServerDownloadStandaloneHtml}
                       disabled={exportingHtml}
-                      className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-900/15 dark:border-white/15 bg-emerald-500/8 hover:bg-emerald-500/15 text-emerald-900 dark:text-emerald-100 text-xs font-semibold cursor-pointer disabled:opacity-60"
+                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-2xl border border-emerald-900/15 dark:border-white/15 bg-emerald-500/8 hover:bg-emerald-500/15 text-emerald-900 dark:text-emerald-100 text-xs font-semibold cursor-pointer disabled:opacity-60"
                       title="Gunakan tombol ini jika browser memblokir unduhan otomatis"
                     >
                       <Code2 size={14} />
@@ -2344,7 +2625,7 @@ export function AdminPanel({
                       type="button"
                       onClick={() => void handleCopyStandaloneHtml()}
                       disabled={copyingHtml || exportingHtml}
-                      className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-900/15 dark:border-white/15 hover:bg-emerald-500/10 text-emerald-900 dark:text-emerald-100 text-xs font-semibold cursor-pointer disabled:opacity-60"
+                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-2xl border border-emerald-900/15 dark:border-white/15 hover:bg-emerald-500/10 text-emerald-900 dark:text-emerald-100 text-xs font-semibold cursor-pointer disabled:opacity-60"
                     >
                       {copyingHtml ? (
                         <Loader2 size={14} className="animate-spin" />
@@ -2356,14 +2637,14 @@ export function AdminPanel({
                   </div>
 
                   {exportingHtml && (
-                    <div className="rounded-lg px-3.5 py-2.5 text-xs bg-emerald-500/10 border border-emerald-500/25 text-emerald-900 dark:text-emerald-100">
+                    <div className="rounded-2xl px-3.5 py-2.5 text-xs bg-emerald-500/10 border border-emerald-500/25 text-emerald-900 dark:text-emerald-100">
                       Sedang menyiapkan paket satu file <span className="font-mono font-semibold">index.html</span> (jika baru pertama kali, server otomatis melakukan build sekitar 3–8 detik)...
                     </div>
                   )}
 
                   {htmlExportStatus && !exportingHtml && (
                     <div
-                      className={`rounded-lg px-3.5 py-2.5 text-xs font-medium border ${
+                      className={`rounded-2xl px-3.5 py-2.5 text-xs font-medium border ${
                         htmlExportStatus.ok
                           ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-100"
                           : "bg-red-500/10 border-red-500/30 text-red-700 dark:text-red-300"
@@ -2388,7 +2669,7 @@ export function AdminPanel({
                     <button
                       type="button"
                       onClick={handleExportJson}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
                     >
                       <Download size={15} />
                       <span>Export Backup JSON</span>
@@ -2397,7 +2678,7 @@ export function AdminPanel({
                     <button
                       type="button"
                       onClick={() => importInputRef.current?.click()}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-emerald-900/15 dark:border-white/15 hover:bg-emerald-500/10 text-xs font-semibold text-emerald-900 dark:text-emerald-100 cursor-pointer"
+                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-2xl border border-emerald-900/15 dark:border-white/15 hover:bg-emerald-500/10 text-xs font-semibold text-emerald-900 dark:text-emerald-100 cursor-pointer"
                     >
                       <Upload size={15} />
                       <span>Import Backup JSON</span>
@@ -2413,7 +2694,7 @@ export function AdminPanel({
                     <button
                       type="button"
                       onClick={() => setConfirmResetOpen(true)}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-xs font-semibold cursor-pointer sm:ml-auto"
+                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-2xl border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-xs font-semibold cursor-pointer sm:ml-auto"
                     >
                       <RotateCcw size={14} />
                       <span>Reset Data Bawaan</span>
@@ -2428,8 +2709,8 @@ export function AdminPanel({
 
       {/* Modal Subject */}
       {editingSubject && (
-        <div className="fixed inset-0 z-50 bg-emerald-950/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="liquid-glass-strong rounded-2xl max-w-lg w-full p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="liquid-glass-strong rounded-3xl max-w-lg w-full p-6 space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-emerald-500/15">
               <h3 className="text-base font-bold text-emerald-950 dark:text-emerald-50">
                 {editingSubject.id ? "Edit Mata Pelajaran" : "Tambah Mata Pelajaran"}
@@ -2437,7 +2718,7 @@ export function AdminPanel({
               <button
                 type="button"
                 onClick={() => setEditingSubject(null)}
-                className="p-1.5 rounded-lg hover:bg-emerald-500/15 cursor-pointer"
+                className="p-2 rounded-xl hover:bg-emerald-500/15 cursor-pointer"
               >
                 <X size={16} />
               </button>
@@ -2569,13 +2850,13 @@ export function AdminPanel({
                 <button
                   type="button"
                   onClick={() => setEditingSubject(null)}
-                  className="px-4 py-2 rounded-xl border border-emerald-900/15 dark:border-white/15 text-xs font-semibold cursor-pointer"
+                  className="min-h-[44px] px-4 py-2 rounded-2xl border border-emerald-900/15 dark:border-white/15 text-xs font-semibold cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                  className="min-h-[44px] px-5 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
                 >
                   Simpan Mapel
                 </button>
@@ -2587,8 +2868,8 @@ export function AdminPanel({
 
       {/* Modal Add/Edit Student */}
       {editingStudent && (
-        <div className="fixed inset-0 z-50 bg-emerald-950/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="liquid-glass-strong rounded-2xl max-w-md w-full p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="liquid-glass-strong rounded-3xl max-w-md w-full p-6 space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-emerald-500/15">
               <h3 className="text-base font-bold text-emerald-950 dark:text-emerald-50">
                 {editingStudent.id ? "Edit Data Siswa" : "Tambah Siswa Baru"}
@@ -2596,7 +2877,7 @@ export function AdminPanel({
               <button
                 type="button"
                 onClick={() => setEditingStudent(null)}
-                className="p-1.5 rounded-lg hover:bg-emerald-500/15 cursor-pointer"
+                className="p-2 rounded-xl hover:bg-emerald-500/15 cursor-pointer"
               >
                 <X size={16} />
               </button>
@@ -2616,7 +2897,7 @@ export function AdminPanel({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold mb-1">Kelas</label>
                   <select
@@ -2649,19 +2930,35 @@ export function AdminPanel({
                     className={`${inputClass} font-mono-tabular`}
                   />
                 </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Jenis Kelamin</label>
+                  <select
+                    value={inferStudentGender(editingStudent.nama, editingStudent.jenisKelamin)}
+                    onChange={(e) =>
+                      setEditingStudent({
+                        ...editingStudent,
+                        jenisKelamin: e.target.value === "P" ? "P" : "L",
+                      })
+                    }
+                    className={inputClass}
+                  >
+                    <option value="L">Laki-laki</option>
+                    <option value="P">Perempuan</option>
+                  </select>
+                </div>
               </div>
 
               <div className="flex justify-end gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={() => setEditingStudent(null)}
-                  className="px-4 py-2 rounded-xl border border-emerald-900/15 dark:border-white/15 text-xs font-semibold cursor-pointer"
+                  className="min-h-[44px] px-4 py-2 rounded-2xl border border-emerald-900/15 dark:border-white/15 text-xs font-semibold cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                  className="min-h-[44px] px-5 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
                 >
                   Simpan Siswa
                 </button>
@@ -2673,8 +2970,8 @@ export function AdminPanel({
 
       {/* Modal Bulk Import Students */}
       {bulkModalOpen && (
-        <div className="fixed inset-0 z-50 bg-emerald-950/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="liquid-glass-strong rounded-2xl max-w-lg w-full p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="liquid-glass-strong rounded-3xl max-w-lg w-full p-6 space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-emerald-500/15">
               <h3 className="text-base font-bold text-emerald-950 dark:text-emerald-50">
                 Impor Massal Data Siswa
@@ -2682,34 +2979,34 @@ export function AdminPanel({
               <button
                 type="button"
                 onClick={() => setBulkModalOpen(false)}
-                className="p-1.5 rounded-lg hover:bg-emerald-500/15 cursor-pointer"
+                className="p-2 rounded-xl hover:bg-emerald-500/15 cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
             <p className="text-xs text-emerald-800/75 dark:text-emerald-200/75">
               Satu baris per siswa dengan format:{" "}
-              <span className="font-mono-tabular font-semibold">Nama, Kelas, NoAbsen</span>
+              <span className="font-mono-tabular font-semibold">Nama, Kelas, NoAbsen, L/P</span> (kolom L/P opsional).
             </p>
             <textarea
               rows={6}
               value={bulkText}
               onChange={(e) => setBulkText(e.target.value)}
-              placeholder={"Budi Santoso, Kelas V, 13\nSari Dewi, Kelas VI, 23"}
+              placeholder={"Budi Santoso, Kelas V, 13, L\nSari Dewi, Kelas VI, 23, P"}
               className={`${inputClass} font-mono-tabular`}
             />
             <div className="flex justify-end gap-2.5">
               <button
                 type="button"
                 onClick={() => setBulkModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-emerald-900/15 dark:border-white/15 text-xs font-semibold cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-2xl border border-emerald-900/15 dark:border-white/15 text-xs font-semibold cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="button"
                 onClick={handleBulkImportStudents}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                className="min-h-[44px] px-5 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
               >
                 Tambahkan Semua
               </button>
@@ -2720,8 +3017,8 @@ export function AdminPanel({
 
       {/* Modal Confirm Reset */}
       {confirmResetOpen && (
-        <div className="fixed inset-0 z-50 bg-emerald-950/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="liquid-glass-strong rounded-2xl max-w-md w-full p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="liquid-glass-strong rounded-3xl max-w-md w-full p-6 space-y-4">
             <h3 className="text-base font-bold text-emerald-950 dark:text-emerald-50">
               Konfirmasi Reset Data Bawaan
             </h3>
@@ -2732,7 +3029,7 @@ export function AdminPanel({
               <button
                 type="button"
                 onClick={() => setConfirmResetOpen(false)}
-                className="px-4 py-2 rounded-xl border border-emerald-900/15 dark:border-white/15 text-xs font-semibold cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-2xl border border-emerald-900/15 dark:border-white/15 text-xs font-semibold cursor-pointer"
               >
                 Batal
               </button>
@@ -2744,7 +3041,7 @@ export function AdminPanel({
                   setConfirmResetOpen(false);
                   showToast("Seluruh data direset ke bawaan awal.");
                 }}
-                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                className="min-h-[44px] px-5 py-2 rounded-2xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
               >
                 Ya, Reset Sekarang
               </button>

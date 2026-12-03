@@ -58,6 +58,8 @@ export interface AppSettings {
   deskripsiLatihanMandiri?: string;
   labelLaporanHasil?: string;
   deskripsiPanelAdmin?: string;
+  aksesMenuRemidial?: boolean;
+  aksesMenuTugas?: boolean;
 }
 
 export interface SubjectConfig {
@@ -87,11 +89,14 @@ export interface Question {
   bobotSkor: number;
 }
 
+export type StudentGender = "L" | "P";
+
 export interface StudentRecord {
   id: string;
   nama: string;
   kelas: string;
   noAbsen: number;
+  jenisKelamin?: StudentGender;
 }
 
 export interface QuestionScoreDetail {
@@ -162,6 +167,24 @@ export interface StudentSubmission {
   analisisTP: TPAnalysisItem[];
 }
 
+export interface TaskSubmission {
+  id: string;
+  studentId: string;
+  namaSiswa: string;
+  kelas: string;
+  noAbsen: number;
+  mataPelajaran: string;
+  waktuSelesai: string;
+  skorAkhir: number;
+  totalPoinDiperoleh: number;
+  totalPoinMaksimal: number;
+  kktp: number;
+  attemptNumber?: number;
+  firebaseSyncStatus?: "synced" | "pending" | "offline";
+  detailJawaban: QuestionScoreDetail[];
+  analisisTP: TPAnalysisItem[];
+}
+
 export interface AppDataState {
   settings: AppSettings;
   subjects: SubjectConfig[];
@@ -170,6 +193,7 @@ export interface AppDataState {
   remedialQuestions: Question[];
   students: StudentRecord[];
   submissions: StudentSubmission[];
+  taskSubmissions: TaskSubmission[];
 }
 
 export interface ActiveSession {
@@ -179,6 +203,7 @@ export interface ActiveSession {
     nama: string;
     kelas: string;
     noAbsen: number;
+    jenisKelamin?: StudentGender;
   };
   displayName: string;
 }

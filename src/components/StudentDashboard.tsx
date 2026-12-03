@@ -7,6 +7,7 @@ import {
   Clock,
   KeyRound,
   Loader2,
+  Lock,
   LogOut,
   Moon,
   Play,
@@ -28,6 +29,8 @@ import {
   Question,
   StudentSubmission,
   SubjectConfig,
+  TaskSubmission,
+  UserRole,
 } from "../types/cbt";
 import {
   getQuestionClass,
@@ -50,6 +53,7 @@ import { PracticeView } from "./PracticeView";
 import { ResultView } from "./ResultView";
 import { SchoolLogo } from "./SchoolLogo";
 import { SubjectIcon } from "./SubjectIcon";
+import { UserAvatar } from "./UserAvatar";
 
 interface StudentDashboardProps {
   session: ActiveSession;
@@ -59,6 +63,7 @@ interface StudentDashboardProps {
   practiceQuestions: Question[];
   remedialQuestions: Question[];
   submissions: StudentSubmission[];
+  taskSubmissions: TaskSubmission[];
   inProgressExam: InProgressExam | null;
   initialResultSubmission?: StudentSubmission | null;
   onClearInitialResult?: () => void;
@@ -71,6 +76,7 @@ interface StudentDashboardProps {
   onToggleTheme: () => void;
   onStartExam: (subject: SubjectConfig) => void;
   onStartRemedial: (subject: SubjectConfig) => void;
+  onSubmitTask: (taskSub: TaskSubmission) => void;
   onResumeExam: () => void;
   onLogout: () => void;
 }
@@ -83,6 +89,7 @@ export function StudentDashboard({
   practiceQuestions,
   remedialQuestions,
   submissions,
+  taskSubmissions,
   inProgressExam,
   initialResultSubmission,
   onClearInitialResult,
@@ -95,11 +102,14 @@ export function StudentDashboard({
   onToggleTheme,
   onStartExam,
   onStartRemedial,
+  onSubmitTask,
   onResumeExam,
   onLogout,
 }: StudentDashboardProps) {
   const student = session.student!;
   const studentKelas = normalizeKelas(student.kelas);
+  const canAccessRemidial = Boolean(settings.aksesMenuRemidial);
+  const canAccessTugas = Boolean(settings.aksesMenuTugas);
   const [activeNav, setActiveNav] = useState<"ujian" | "remidial" | "riwayat" | "latihan">(
     "ujian"
   );
@@ -242,12 +252,54 @@ export function StudentDashboard({
     onStartExam(chosen);
   };
 
-  const studentInitial = student.nama.trim().charAt(0).toUpperCase() || "S";
+  // Avatar diambil berdasarkan jenis kelamin siswa (cowok/cewek)
 
   return (
     <div className="min-h-screen emerald-ambient-canvas flex flex-col lg:flex-row">
-      {/* Left Institutional Sidebar */}
-      <aside className="w-full lg:w-68 shrink-0 liquid-glass-strong border-b lg:border-b-0 lg:border-r border-emerald-600/15 p-5 flex flex-col justify-between gap-6">
+      {/* Compact Telegram Top App Bar (Mobile & Tablet) */}
+      <header className="lg:hidden sticky top-0 z-30 tg-topbar px-4 py-2.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <SchoolLogo logoUrl={settings.logoUrl} schoolName={settings.namaSekolah} size="sm" />
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-emerald-950 dark:text-emerald-50 truncate">
+              {settings.judulAplikasi}
+            </div>
+            <div className="text-[11px] text-emerald-800/75 dark:text-emerald-200/75 truncate font-mono-tabular">
+              {student.nama} · {studentKelas} · Absen {student.noAbsen}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <UserAvatar
+            role={UserRole.SISWA}
+            name={student.nama}
+            jenisKelamin={student.jenisKelamin}
+            size="sm"
+          />
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="min-w-[44px] min-h-[44px] rounded-2xl bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 flex items-center justify-center cursor-pointer"
+            title="Ubah Tema Terang/Gelap"
+            aria-label="Ubah tema"
+          >
+            {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+          </button>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="min-w-[44px] min-h-[44px] rounded-2xl bg-red-500/10 text-red-700 dark:text-red-300 hover:bg-red-500/20 flex items-center justify-center cursor-pointer"
+            title="Keluar Akun"
+            aria-label="Keluar Akun"
+          >
+            <LogOut size={17} />
+          </button>
+        </div>
+      </header>
+
+      {/* Desktop Telegram Left Navigation Sidebar */}
+      <aside className="hidden lg:flex lg:w-72 shrink-0 liquid-glass-strong border-r border-emerald-900/10 dark:border-white/10 p-5 flex-col justify-between gap-6 lg:sticky lg:top-0 lg:h-screen rounded-none">
         <div className="space-y-6">
           {/* Brand Lockup + Theme Toggle */}
           <div className="flex items-start justify-between gap-2">
@@ -271,7 +323,7 @@ export function StudentDashboard({
             <button
               type="button"
               onClick={onToggleTheme}
-              className="p-2 rounded-xl bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 transition-colors shrink-0 cursor-pointer"
+              className="min-w-[40px] min-h-[40px] p-2 rounded-2xl bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 flex items-center justify-center shrink-0 cursor-pointer"
               title="Ubah Tema Terang/Gelap"
               aria-label="Ubah tema"
             >
@@ -281,7 +333,7 @@ export function StudentDashboard({
 
           {/* Menu Utama */}
           <nav className="space-y-1.5" aria-label="Menu Utama Peserta">
-            <div className="px-2 pb-1 text-xs font-semibold text-emerald-800/60 dark:text-emerald-300/60">
+            <div className="px-2.5 pb-1 text-xs font-semibold text-emerald-800/60 dark:text-emerald-300/60">
               Menu Utama
             </div>
             <button
@@ -290,7 +342,7 @@ export function StudentDashboard({
                 setSelectedResult(null);
                 setActiveNav("ujian");
               }}
-              className={`w-full px-3.5 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors cursor-pointer ${
+              className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl text-sm font-semibold flex items-center gap-3 cursor-pointer ${
                 activeNav === "ujian" && !selectedResult
                   ? "bg-emerald-600/12 text-emerald-800 dark:text-emerald-100 border border-emerald-600/25"
                   : "text-emerald-900/75 dark:text-emerald-100/75 hover:bg-emerald-500/10"
@@ -306,18 +358,28 @@ export function StudentDashboard({
                 setSelectedResult(null);
                 setActiveNav("remidial");
               }}
-              className={`w-full px-3.5 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+              className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl text-sm font-semibold flex items-center justify-between gap-2 cursor-pointer ${
                 activeNav === "remidial" && !selectedResult
                   ? "bg-amber-500/15 text-amber-900 dark:text-amber-100 border border-amber-500/35"
+                  : !canAccessRemidial
+                  ? "text-emerald-900/55 dark:text-emerald-100/55 hover:bg-emerald-500/8"
                   : "text-emerald-900/75 dark:text-emerald-100/75 hover:bg-emerald-500/10"
               }`}
             >
               <span className="flex items-center gap-3">
                 <RefreshCw size={17} />
-                <span>Menu Remidial</span>
+                <span>Remidial</span>
               </span>
-              {remedialCounts.perlu > 0 ? (
-                <span className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[11px] font-bold font-mono-tabular">
+              {!canAccessRemidial ? (
+                <span
+                  className="inline-flex items-center justify-center p-1 rounded-lg bg-zinc-500/15 text-zinc-700 dark:text-zinc-300"
+                  title="Terkunci"
+                  aria-label="Terkunci"
+                >
+                  <Lock size={13} />
+                </span>
+              ) : remedialCounts.perlu > 0 ? (
+                <span className="px-2 py-0.5 rounded-lg bg-amber-500 text-white text-[11px] font-bold font-mono-tabular">
                   {remedialCounts.perlu}
                 </span>
               ) : (
@@ -333,7 +395,7 @@ export function StudentDashboard({
                 setSelectedResult(null);
                 setActiveNav("riwayat");
               }}
-              className={`w-full px-3.5 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors cursor-pointer ${
+              className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl text-sm font-semibold flex items-center gap-3 cursor-pointer ${
                 activeNav === "riwayat" || selectedResult
                   ? "bg-emerald-600/12 text-emerald-800 dark:text-emerald-100 border border-emerald-600/25"
                   : "text-emerald-900/75 dark:text-emerald-100/75 hover:bg-emerald-500/10"
@@ -349,29 +411,45 @@ export function StudentDashboard({
                 setSelectedResult(null);
                 setActiveNav("latihan");
               }}
-              className={`w-full px-3.5 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+              className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl text-sm font-semibold flex items-center justify-between gap-2 cursor-pointer ${
                 activeNav === "latihan" && !selectedResult
                   ? "bg-emerald-600/12 text-emerald-800 dark:text-emerald-100 border border-emerald-600/25"
+                  : !canAccessTugas
+                  ? "text-emerald-900/55 dark:text-emerald-100/55 hover:bg-emerald-500/8"
                   : "text-emerald-900/75 dark:text-emerald-100/75 hover:bg-emerald-500/10"
               }`}
             >
               <span className="flex items-center gap-3">
                 <Zap size={17} />
-                <span>Latihan Mandiri</span>
+                <span>Tugas</span>
               </span>
-              <span className="text-xs font-mono-tabular text-emerald-700 dark:text-emerald-300">
-                {classPracticeQuestions.length}
-              </span>
+              {!canAccessTugas ? (
+                <span
+                  className="inline-flex items-center justify-center p-1 rounded-lg bg-zinc-500/15 text-zinc-700 dark:text-zinc-300"
+                  title="Terkunci"
+                  aria-label="Terkunci"
+                >
+                  <Lock size={13} />
+                </span>
+              ) : (
+                <span className="text-xs font-mono-tabular text-emerald-700 dark:text-emerald-300">
+                  {classPracticeQuestions.length}
+                </span>
+              )}
             </button>
           </nav>
         </div>
 
         {/* Bottom Dark Emerald Student Profile Card */}
-        <div className="rounded-2xl bg-[#022C22] text-white p-4 space-y-3.5 border border-emerald-500/25 shadow-lg">
+        <div className="rounded-3xl bg-[#04392b] text-white p-4 space-y-3.5 border border-emerald-400/20">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-emerald-600/40 border border-emerald-400/40 flex items-center justify-center font-bold text-sm shrink-0">
-              {studentInitial}
-            </div>
+            <UserAvatar
+              role={UserRole.SISWA}
+              name={student.nama}
+              jenisKelamin={student.jenisKelamin}
+              size="md"
+              className="ring-2 ring-emerald-400/35"
+            />
             <div className="min-w-0">
               <div className="text-sm font-bold truncate">{student.nama}</div>
               <div className="text-xs text-emerald-200/80 font-mono-tabular">
@@ -383,7 +461,7 @@ export function StudentDashboard({
           <button
             type="button"
             onClick={onLogout}
-            className="w-full py-2 px-3 rounded-xl bg-emerald-700/60 hover:bg-emerald-600 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="w-full min-h-[42px] py-2 px-3 rounded-2xl bg-emerald-700/65 hover:bg-emerald-600 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
           >
             <LogOut size={14} />
             <span>Keluar Akun</span>
@@ -392,7 +470,7 @@ export function StudentDashboard({
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 p-6 md:p-8 max-w-6xl w-full mx-auto space-y-6">
+      <main className="flex-1 px-4 py-5 md:p-8 pb-24 lg:pb-8 max-w-6xl w-full mx-auto space-y-6">
         {cloudSyncNotice && (
           <div
             role="status"
@@ -453,7 +531,10 @@ export function StudentDashboard({
           </div>
         )}
 
-        {canResumeExam && inProgressExam && !liveSelectedResult && (
+        {canResumeExam &&
+          inProgressExam &&
+          !liveSelectedResult &&
+          (inProgressExam.jenisAsesmen !== "remidial" || canAccessRemidial) && (
           <div className="rounded-2xl liquid-glass border-emerald-500/35 p-5 flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-0.5">
               <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
@@ -487,6 +568,7 @@ export function StudentDashboard({
             questions={allQuestionsForResult}
             tampilkanNilaiKeSiswa={settings.tampilkanNilaiKeSiswa}
             labelLaporanHasil={settings.labelLaporanHasil}
+            canAccessRemidial={canAccessRemidial}
             onOpenRemedialMenu={() => {
               setSelectedResult(null);
               setActiveNav("remidial");
@@ -494,23 +576,76 @@ export function StudentDashboard({
             onBack={() => setSelectedResult(null)}
           />
         ) : activeNav === "latihan" ? (
-          <PracticeView
-            subjects={subjects}
-            practiceQuestions={practiceQuestions}
-            studentKelas={studentKelas}
-            settings={settings}
-          />
+          !canAccessTugas ? (
+            <section className="liquid-glass-strong rounded-3xl p-8 md:p-12 text-center space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/35 text-amber-700 dark:text-amber-300 flex items-center justify-center mx-auto">
+                <Lock size={26} />
+              </div>
+              <div className="space-y-1.5 max-w-md mx-auto">
+                <h2 className="text-xl font-bold text-emerald-950 dark:text-emerald-50">
+                  Menu Tugas Sedang Terkunci
+                </h2>
+                <p className="text-xs sm:text-sm text-emerald-800/75 dark:text-emerald-200/75 leading-relaxed">
+                  Akses pengerjaan Tugas sementara dikunci. Menu ini hanya dapat dibuka setelah diberikan akses oleh Admin melalui panel pengaturan.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveNav("ujian")}
+                className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
+              >
+                Kembali ke Daftar Ujian Aktif
+              </button>
+            </section>
+          ) : (
+            <PracticeView
+              subjects={subjects}
+              practiceQuestions={practiceQuestions}
+              studentKelas={studentKelas}
+              student={{
+                id: student.id,
+                nama: student.nama,
+                kelas: studentKelas,
+                noAbsen: student.noAbsen,
+              }}
+              taskSubmissions={taskSubmissions}
+              onSubmitTask={onSubmitTask}
+              settings={settings}
+            />
+          )
         ) : activeNav === "remidial" ? (
-          /* Menu Remidial Per Mata Pelajaran (5 Soal) */
+          !canAccessRemidial ? (
+            <section className="liquid-glass-strong rounded-3xl p-8 md:p-12 text-center space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/35 text-amber-700 dark:text-amber-300 flex items-center justify-center mx-auto">
+                <Lock size={26} />
+              </div>
+              <div className="space-y-1.5 max-w-md mx-auto">
+                <h2 className="text-xl font-bold text-emerald-950 dark:text-emerald-50">
+                  Remidial Sedang Terkunci
+                </h2>
+                <p className="text-xs sm:text-sm text-emerald-800/75 dark:text-emerald-200/75 leading-relaxed">
+                  Akses asesmen Remidial sementara dikunci. Remidial hanya dapat dibuka setelah diberikan akses oleh Admin melalui panel pengaturan.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveNav("ujian")}
+                className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
+              >
+                Kembali ke Daftar Ujian Aktif
+              </button>
+            </section>
+          ) : (
+          /* Remidial Per Mata Pelajaran (5 Soal) */
           <div className="space-y-6">
-            <section className="emerald-hero-surface rounded-2xl p-6 md:p-7 text-white">
+            <section className="emerald-hero-surface rounded-3xl p-6 md:p-7 text-white">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
                 <div className="space-y-1.5">
                   <div className="text-xs font-medium text-emerald-200">
                     PROGRAM PERBAIKAN NILAI · {studentKelas} · {student.nama}
                   </div>
                   <h2 className="text-xl md:text-2xl font-extrabold tracking-tight">
-                    Menu Remidial Mata Pelajaran ({REMEDIAL_QUESTION_COUNT} Soal)
+                    Remidial Mata Pelajaran ({REMEDIAL_QUESTION_COUNT} Soal)
                   </h2>
                   <p className="text-xs sm:text-sm text-emerald-100/85 max-w-2xl leading-relaxed">
                     Siswa yang nilai ujian utamanya belum mencapai KKM wajib mengerjakan paket remidial 5 soal pada mata pelajaran terkait. Jawaban dapat dikoreksi guru, dan setelah Anda menyelesaikan asesmen remidial ini, nilai final otomatis menjadi KKM masing-masing mata pelajaran.
@@ -541,7 +676,7 @@ export function StudentDashboard({
             </section>
 
             {activeSubjects.length === 0 ? (
-              <div className="liquid-glass rounded-2xl p-10 text-center space-y-2">
+              <div className="liquid-glass rounded-3xl p-10 text-center space-y-2">
                 <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-50">
                   Belum ada mata pelajaran aktif untuk {studentKelas}.
                 </p>
@@ -563,7 +698,7 @@ export function StudentDashboard({
                   return (
                     <article
                       key={subject.id}
-                      className={`rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 backdrop-blur-md ${subjTheme.cardSurface}`}
+                      className={`rounded-3xl overflow-hidden flex flex-col justify-between transition-transform duration-200 hover:-translate-y-0.5 ${subjTheme.cardSurface}`}
                     >
                       <div className={`h-1.5 w-full ${subjTheme.topBar}`} aria-hidden="true" />
                       <div className="p-6 flex-1 flex flex-col justify-between gap-4">
@@ -726,10 +861,11 @@ export function StudentDashboard({
               </div>
             )}
           </div>
+          )
         ) : activeNav === "ujian" ? (
           <>
             {/* Deep Emerald Hero Greeting Banner */}
-            <section className="emerald-hero-surface rounded-2xl p-6 md:p-8 text-white">
+            <section className="emerald-hero-surface rounded-3xl p-6 md:p-8 text-white">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div className="space-y-2">
                   <div className="text-xs font-medium text-emerald-200">
@@ -781,7 +917,7 @@ export function StudentDashboard({
               </div>
 
               {activeSubjects.length === 0 ? (
-                <div className="liquid-glass rounded-2xl p-10 text-center space-y-2">
+                <div className="liquid-glass rounded-3xl p-10 text-center space-y-2">
                   <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-50">
                     Belum ada mata pelajaran ujian aktif untuk {studentKelas}.
                   </p>
@@ -816,7 +952,7 @@ export function StudentDashboard({
                     return (
                       <article
                         key={subject.id}
-                        className={`rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 backdrop-blur-md ${subjTheme.cardSurface}`}
+                        className={`rounded-3xl overflow-hidden flex flex-col justify-between transition-transform duration-200 hover:-translate-y-0.5 ${subjTheme.cardSurface}`}
                       >
                         <div className={`h-1.5 w-full ${subjTheme.topBar}`} aria-hidden="true" />
                         <div className="p-6 flex-1 flex flex-col justify-between gap-5">
@@ -981,16 +1117,27 @@ export function StudentDashboard({
                                   </div>
                                 )}
 
-                                {summary?.statusRemidial === "perlu_remidial" && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setRemedialConfirmSubject(subject)}
-                                    className="w-full py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                                  >
-                                    <RefreshCw size={13} />
-                                    <span>Ikuti Remidial ({REMEDIAL_QUESTION_COUNT} Soal) — Belum Mencapai KKM</span>
-                                  </button>
-                                )}
+                                {summary?.statusRemidial === "perlu_remidial" &&
+                                  (canAccessRemidial ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setRemedialConfirmSubject(subject)}
+                                      className="w-full py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                                    >
+                                      <RefreshCw size={13} />
+                                      <span>
+                                        Ikuti Remidial ({REMEDIAL_QUESTION_COUNT} Soal) — Belum Mencapai KKM
+                                      </span>
+                                    </button>
+                                  ) : (
+                                    <div
+                                      className="w-full py-2 px-3 rounded-xl bg-zinc-500/12 border border-zinc-500/25 text-zinc-700 dark:text-zinc-300 flex items-center justify-center"
+                                      title="Remidial terkunci"
+                                      aria-label="Remidial terkunci"
+                                    >
+                                      <Lock size={15} />
+                                    </div>
+                                  ))}
 
                                 {remainingAttempts === 0 && (
                                   <div className={`text-[11px] text-center font-medium ${subjTheme.descText}`}>
@@ -1035,7 +1182,7 @@ export function StudentDashboard({
             </div>
 
             {mySubmissions.length === 0 ? (
-              <div className="liquid-glass rounded-2xl p-10 text-center space-y-2">
+              <div className="liquid-glass rounded-3xl p-10 text-center space-y-2">
                 <Clock size={28} className="mx-auto text-emerald-600/60" />
                 <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-50">
                   Belum ada riwayat ujian yang dikumpulkan.
@@ -1056,7 +1203,7 @@ export function StudentDashboard({
                   return (
                     <div
                       key={sub.id}
-                      className={`rounded-2xl overflow-hidden backdrop-blur-md transition-all ${subTheme.cardSurface}`}
+                      className={`rounded-3xl overflow-hidden ${subTheme.cardSurface}`}
                     >
                       <div className={`h-1 w-full ${subTheme.topBar}`} aria-hidden="true" />
                       <div className="p-5 flex flex-wrap items-center justify-between gap-4">
@@ -1159,10 +1306,110 @@ export function StudentDashboard({
         )}
       </main>
 
+      {/* Floating Telegram Bottom Navigation Dock (Mobile & Tablet) */}
+      <nav
+        className="lg:hidden fixed bottom-3 left-3 right-3 z-40 mx-auto max-w-md tg-floating-dock rounded-[26px] p-1.5 grid grid-cols-4 gap-1"
+        aria-label="Navigasi Bawah Siswa"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedResult(null);
+            setActiveNav("ujian");
+          }}
+          className={`min-h-[48px] rounded-[20px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold cursor-pointer ${
+            activeNav === "ujian" && !selectedResult
+              ? "bg-emerald-600/14 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200"
+              : "text-emerald-900/70 dark:text-emerald-100/70"
+          }`}
+        >
+          <ClipboardList size={18} />
+          <span>Ujian</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedResult(null);
+            setActiveNav("remidial");
+          }}
+          className={`relative min-h-[48px] rounded-[20px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold cursor-pointer ${
+            activeNav === "remidial" && !selectedResult
+              ? "bg-amber-500/15 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200"
+              : !canAccessRemidial
+              ? "text-emerald-900/50 dark:text-emerald-100/50"
+              : "text-emerald-900/70 dark:text-emerald-100/70"
+          }`}
+        >
+          <div className="relative">
+            <RefreshCw size={18} />
+            {!canAccessRemidial ? (
+              <span
+                className="absolute -top-1 -right-2.5 w-4 h-4 rounded-full bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center justify-center"
+                title="Terkunci"
+                aria-label="Terkunci"
+              >
+                <Lock size={9} />
+              </span>
+            ) : remedialCounts.perlu > 0 ? (
+              <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center">
+                {remedialCounts.perlu}
+              </span>
+            ) : null}
+          </div>
+          <span>Remidial</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedResult(null);
+            setActiveNav("riwayat");
+          }}
+          className={`min-h-[48px] rounded-[20px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold cursor-pointer ${
+            activeNav === "riwayat" || selectedResult
+              ? "bg-emerald-600/14 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200"
+              : "text-emerald-900/70 dark:text-emerald-100/70"
+          }`}
+        >
+          <BookOpen size={18} />
+          <span>Riwayat</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedResult(null);
+            setActiveNav("latihan");
+          }}
+          className={`relative min-h-[48px] rounded-[20px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold cursor-pointer ${
+            activeNav === "latihan" && !selectedResult
+              ? "bg-emerald-600/14 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200"
+              : !canAccessTugas
+              ? "text-emerald-900/50 dark:text-emerald-100/50"
+              : "text-emerald-900/70 dark:text-emerald-100/70"
+          }`}
+        >
+          <div className="relative">
+            <Zap size={18} />
+            {!canAccessTugas && (
+              <span
+                className="absolute -top-1 -right-2.5 w-4 h-4 rounded-full bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center justify-center"
+                title="Terkunci"
+                aria-label="Terkunci"
+              >
+                <Lock size={9} />
+              </span>
+            )}
+          </div>
+          <span>Tugas</span>
+        </button>
+      </nav>
+
       {/* Pop-up Konfirmasi Mulai Asesmen Remidial (5 Soal) */}
-      {remedialConfirmSubject && (
-        <div className="fixed inset-0 z-50 bg-emerald-950/65 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="liquid-glass-strong rounded-2xl max-w-md w-full p-6 space-y-5">
+      {remedialConfirmSubject && canAccessRemidial && (
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="liquid-glass-strong rounded-3xl max-w-md w-full p-6 space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <div className="text-xs font-semibold text-amber-700 dark:text-amber-300">
@@ -1175,14 +1422,14 @@ export function StudentDashboard({
               <button
                 type="button"
                 onClick={() => setRemedialConfirmSubject(null)}
-                className="p-1.5 rounded-lg hover:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 cursor-pointer"
+                className="p-2 rounded-xl hover:bg-emerald-500/12 text-emerald-800 dark:text-emerald-200 cursor-pointer"
                 aria-label="Tutup konfirmasi remidial"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 p-4 text-xs text-emerald-950 dark:text-emerald-100 leading-relaxed space-y-2">
+            <div className="rounded-2xl bg-amber-500/10 border border-amber-500/25 p-4 text-xs text-emerald-950 dark:text-emerald-100 leading-relaxed space-y-2">
               <div>
                 Paket remidial berisi{" "}
                 <strong className="font-mono-tabular">{REMEDIAL_QUESTION_COUNT} soal</strong>{" "}
@@ -1202,7 +1449,7 @@ export function StudentDashboard({
               <button
                 type="button"
                 onClick={() => setRemedialConfirmSubject(null)}
-                className="px-4 py-2.5 rounded-xl liquid-glass text-sm font-semibold text-emerald-900 dark:text-emerald-100 cursor-pointer"
+                className="min-h-[44px] px-4 py-2.5 rounded-2xl liquid-glass text-sm font-semibold text-emerald-900 dark:text-emerald-100 cursor-pointer"
               >
                 Batal
               </button>
@@ -1214,7 +1461,7 @@ export function StudentDashboard({
                   void requestFullscreenSafe();
                   onStartRemedial(chosen);
                 }}
-                className="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold cursor-pointer inline-flex items-center gap-2"
+                className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold cursor-pointer inline-flex items-center gap-2"
               >
                 <Play size={15} />
                 <span>Mulai Remidial Sekarang</span>
@@ -1226,8 +1473,8 @@ export function StudentDashboard({
 
       {/* Pop-up Token Ujian Modal */}
       {tokenTargetSubject && (
-        <div className="fixed inset-0 z-50 bg-emerald-950/65 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="liquid-glass-strong rounded-2xl max-w-md w-full p-6 space-y-5">
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="liquid-glass-strong rounded-3xl max-w-md w-full p-6 space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
@@ -1240,14 +1487,14 @@ export function StudentDashboard({
               <button
                 type="button"
                 onClick={() => setTokenTargetSubject(null)}
-                className="p-1.5 rounded-lg hover:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 cursor-pointer"
+                className="p-2 rounded-xl hover:bg-emerald-500/12 text-emerald-800 dark:text-emerald-200 cursor-pointer"
                 aria-label="Tutup modal token"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-3.5 text-xs text-emerald-900 dark:text-emerald-100 leading-relaxed space-y-2">
+            <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/20 p-3.5 text-xs text-emerald-900 dark:text-emerald-100 leading-relaxed space-y-2">
               <div>
                 <span className="font-bold text-emerald-700 dark:text-emerald-300">
                   Percobaan ke-{getMainSubmissionsForSubject(tokenTargetSubject.nama).length + 1} dari{" "}
@@ -1288,14 +1535,14 @@ export function StudentDashboard({
                     setTokenError("");
                   }}
                   placeholder="Masukkan kode token..."
-                  className="w-full px-4 py-3 rounded-xl bg-white/90 dark:bg-emerald-950/70 border border-emerald-600/25 text-center font-mono-tabular text-lg font-bold tracking-widest uppercase text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-center font-mono-tabular text-lg font-bold tracking-widest uppercase text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                 />
               </div>
 
               {tokenError && (
                 <div
                   role="alert"
-                  className="rounded-xl bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 text-xs font-medium text-red-700 dark:text-red-300"
+                  className="rounded-2xl bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 text-xs font-medium text-red-700 dark:text-red-300"
                 >
                   {tokenError}
                 </div>
@@ -1305,13 +1552,13 @@ export function StudentDashboard({
                 <button
                   type="button"
                   onClick={() => setTokenTargetSubject(null)}
-                  className="px-4 py-2.5 rounded-xl liquid-glass text-sm font-semibold text-emerald-900 dark:text-emerald-100 cursor-pointer"
+                  className="min-h-[44px] px-4 py-2.5 rounded-2xl liquid-glass text-sm font-semibold text-emerald-900 dark:text-emerald-100 cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
+                  className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
                 >
                   Verifikasi & Mulai
                 </button>

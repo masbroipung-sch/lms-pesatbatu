@@ -48,6 +48,7 @@ import {
   resolveSubmissionRemedialStatus,
   StudentSubjectFinalSummary,
 } from "../utils/remedial";
+import { selectQuestionsForPackage } from "../utils/questionPackage";
 import { requestFullscreenSafe } from "./ExamRunner";
 import { PracticeView } from "./PracticeView";
 import { ResultView } from "./ResultView";
@@ -685,13 +686,14 @@ export function StudentDashboard({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 {activeSubjects.map((subject) => {
                   const subjTheme = getSubjectTheme(subject.nama, subject.kode);
-                  const subjRemQuestions = remedialQuestions
-                    .filter(
-                      (q) =>
-                        q.mataPelajaran === subject.nama &&
-                        isSameClass(getQuestionClass(q, subjects), studentKelas)
-                    )
-                    .slice(0, REMEDIAL_QUESTION_COUNT);
+                  const subjRemQuestions = selectQuestionsForPackage(
+                    remedialQuestions,
+                    subject.nama,
+                    studentKelas,
+                    "remidial",
+                    subjects,
+                    settings
+                  );
                   const summary = subjectSummaries.get(subject.id) || null;
                   const status = summary?.statusRemidial || null;
 
@@ -930,10 +932,13 @@ export function StudentDashboard({
                   {activeSubjects.map((subject) => {
                     const subjTheme = getSubjectTheme(subject.nama, subject.kode);
                     const cleanDesc = stripAuthorFromDescription(subject.deskripsi || "");
-                    const subjQuestions = questions.filter(
-                      (q) =>
-                        q.mataPelajaran === subject.nama &&
-                        isSameClass(getQuestionClass(q, subjects), studentKelas)
+                    const subjQuestions = selectQuestionsForPackage(
+                      questions,
+                      subject.nama,
+                      studentKelas,
+                      "ujian",
+                      subjects,
+                      settings
                     );
                     const subjectSubmissions = getMainSubmissionsForSubject(subject.nama);
                     const attemptCount = subjectSubmissions.length;
@@ -1432,7 +1437,17 @@ export function StudentDashboard({
             <div className="rounded-2xl bg-amber-500/10 border border-amber-500/25 p-4 text-xs text-emerald-950 dark:text-emerald-100 leading-relaxed space-y-2">
               <div>
                 Paket remidial berisi{" "}
-                <strong className="font-mono-tabular">{REMEDIAL_QUESTION_COUNT} soal</strong>{" "}
+                <strong className="font-mono-tabular">
+                  {selectQuestionsForPackage(
+                    remedialQuestions,
+                    remedialConfirmSubject.nama,
+                    studentKelas,
+                    "remidial",
+                    subjects,
+                    settings
+                  ).length || REMEDIAL_QUESTION_COUNT}{" "}
+                  soal
+                </strong>{" "}
                 dengan durasi maksimal{" "}
                 <strong className="font-mono-tabular">
                   {Math.min(remedialConfirmSubject.durasiMenit, REMEDIAL_DURATION_MINUTES)} menit

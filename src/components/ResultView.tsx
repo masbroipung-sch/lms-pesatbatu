@@ -430,9 +430,18 @@ export function ResultView({
                   </div>
 
                   {q && (
-                    <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-50 leading-relaxed whitespace-pre-wrap break-words">
-                      {q.pertanyaan}
-                    </p>
+                    <div className="space-y-2">
+                      <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-50 leading-relaxed whitespace-pre-wrap break-words">
+                        {q.pertanyaan}
+                      </p>
+                      {q.gambarUrl && (
+                        <img
+                          src={q.gambarUrl}
+                          alt={q.gambarAlt || `Ilustrasi soal ${index + 1}`}
+                          className="max-h-56 max-w-full rounded-2xl border border-emerald-900/10 dark:border-white/12 bg-white/85 dark:bg-emerald-950/50 object-contain p-1.5"
+                        />
+                      )}
+                    </div>
                   )}
 
                   <div className="text-sm text-emerald-900 dark:text-emerald-100/90 bg-white/60 dark:bg-emerald-950/50 rounded-xl px-4 py-3 border border-emerald-500/15">

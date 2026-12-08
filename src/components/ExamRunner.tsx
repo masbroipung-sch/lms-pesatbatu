@@ -719,6 +719,15 @@ export function ExamRunner({
             <h2 className="text-base md:text-lg font-semibold text-emerald-950 dark:text-emerald-50 leading-relaxed whitespace-pre-wrap break-words">
               {currentQuestion.pertanyaan}
             </h2>
+            {currentQuestion.gambarUrl && (
+              <div className="pt-1.5">
+                <img
+                  src={currentQuestion.gambarUrl}
+                  alt={currentQuestion.gambarAlt || `Ilustrasi soal ${currentIndex + 1}`}
+                  className="max-h-72 max-w-full rounded-2xl border border-emerald-900/10 dark:border-white/12 bg-white/85 dark:bg-emerald-950/50 object-contain p-2"
+                />
+              </div>
+            )}
           </div>
 
           {/* Answer Input Area by Question Type */}

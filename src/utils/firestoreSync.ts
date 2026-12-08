@@ -21,6 +21,7 @@ import {
   withTimeout,
 } from "./firebaseClient";
 import { sha256Hex } from "./hash";
+import { sanitizeQuestionPackageRules } from "./questionPackage";
 
 const PENDING_SYNC_KEY = "cbt_emerald_v3_pending_rtdb_sync";
 
@@ -301,6 +302,11 @@ function buildSanitizedSettingsPayload(settings: AppSettings): Record<string, un
     }
   }
 
+  const cleanPackageRules = sanitizeQuestionPackageRules(settings.pengaturanPaketSoal);
+  if (cleanPackageRules) {
+    payload.pengaturanPaketSoal = stripUndefined(cleanPackageRules);
+  }
+
   return payload;
 }
 
@@ -325,6 +331,12 @@ function normalizeQuestionFromRtdb(raw: Partial<Question>, fallbackKelas: string
     deskripsiTP: String(raw.deskripsiTP || ""),
     tingkatKesulitan: raw.tingkatKesulitan,
     pertanyaan: String(raw.pertanyaan || ""),
+    ...(typeof raw.gambarUrl === "string" && raw.gambarUrl.trim()
+      ? { gambarUrl: raw.gambarUrl.trim() }
+      : {}),
+    ...(typeof raw.gambarAlt === "string" && raw.gambarAlt.trim()
+      ? { gambarAlt: raw.gambarAlt.trim() }
+      : {}),
     opsiJawaban: opsi,
     kunciJawaban: kunci,
     rubrik: String(raw.rubrik || ""),

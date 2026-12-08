@@ -5,7 +5,15 @@ import {
   BINGGRIS_VI_PRACTICE_QUESTIONS,
 } from "../data/subjects/binggrisKelas6";
 import { KKA_VI_EXAM_QUESTIONS, KKA_VI_PRACTICE_QUESTIONS } from "../data/subjects/kkaKelas6";
-import { ActiveSession, AppDataState, InProgressExam, Question } from "../types/cbt";
+import {
+  ActiveSession,
+  AppDataState,
+  AttitudeAspectKey,
+  AttitudeRating,
+  InProgressExam,
+  Question,
+  StudentAttitudeAssessment,
+} from "../types/cbt";
 import { normalizeKelas } from "./classAccess";
 import { isMatematikaSubject, stripAuthorFromDescription } from "./subjectThemes";
 import {
@@ -13,6 +21,7 @@ import {
   REMEDIAL_QUESTION_COUNT,
 } from "./remedial";
 import { inferStudentGender } from "./avatar";
+import { sanitizeQuestionPackageRules } from "./questionPackage";
 
 const DATA_KEY = "cbt_emerald_v3_data";
 const SESSION_KEY = "cbt_emerald_v3_session";
@@ -75,16 +84,45 @@ function normalizeAppData(raw: Partial<AppDataState>): AppDataState {
   const defaultGenderById = new Map(
     DEFAULT_APP_DATA.students.map((st) => [st.id, st.jenisKelamin])
   );
+  const sanitizeAttitude = (rawAtt: unknown): StudentAttitudeAssessment | undefined => {
+    if (!rawAtt || typeof rawAtt !== "object") return undefined;
+    const validKeys: AttitudeAspectKey[] = [
+      "kedisiplinan",
+      "tanggungJawab",
+      "kemandirian",
+      "sosial",
+      "percayaDiri",
+      "kebiasaanBelajar",
+      "karakter",
+    ];
+    const out: StudentAttitudeAssessment = {};
+    let hasAny = false;
+    for (const k of validKeys) {
+      const val = (rawAtt as Record<string, unknown>)[k];
+      if (val === "sangat_baik" || val === "baik" || val === "perlu_bimbingan") {
+        out[k] = val as AttitudeRating;
+        hasAny = true;
+      }
+    }
+    return hasAny ? out : undefined;
+  };
+
   const students = (Array.isArray(raw.students) ? raw.students : DEFAULT_APP_DATA.students).map(
-    (st) => ({
-      ...st,
-      kelas: normalizeKelas(st.kelas),
-      jenisKelamin: inferStudentGender(
-        st.nama,
-        st.jenisKelamin || defaultGenderById.get(st.id)
-      ),
-    })
+    (st) => {
+      const cleanAttitude = sanitizeAttitude(st.penilaianSikap);
+      return {
+        ...st,
+        kelas: normalizeKelas(st.kelas),
+        jenisKelamin: inferStudentGender(
+          st.nama,
+          st.jenisKelamin || defaultGenderById.get(st.id)
+        ),
+        ...(cleanAttitude ? { penilaianSikap: cleanAttitude } : { penilaianSikap: undefined }),
+      };
+    }
   );
+
+  const cleanPackageRules = sanitizeQuestionPackageRules(raw.settings?.pengaturanPaketSoal);
 
   return {
     settings: {
@@ -92,6 +130,7 @@ function normalizeAppData(raw: Partial<AppDataState>): AppDataState {
       ...(raw.settings || {}),
       aksesMenuRemidial: Boolean(raw.settings?.aksesMenuRemidial),
       aksesMenuTugas: Boolean(raw.settings?.aksesMenuTugas),
+      ...(cleanPackageRules ? { pengaturanPaketSoal: cleanPackageRules } : { pengaturanPaketSoal: undefined }),
     },
     subjects,
     questions,

@@ -10,6 +10,8 @@ import {
   Loader2,
   PenLine,
   RefreshCw,
+  RotateCcw,
+  Search,
   Send,
   ShieldAlert,
   Sparkles,
@@ -49,6 +51,7 @@ interface SubmissionReviewTabProps {
 }
 
 type ReviewSubView = "daftar" | "isian" | "remidial" | "rekap_final";
+type RemedialSectionTab = "pengumpulan" | "perlu_remidial";
 
 interface ConfirmDeleteState {
   ids: string[];
@@ -71,6 +74,8 @@ export function SubmissionReviewTab({
   onSendToSheets,
 }: SubmissionReviewTabProps) {
   const [subView, setSubView] = useState<ReviewSubView>("daftar");
+  const [remedialSection, setRemedialSection] = useState<RemedialSectionTab>("pengumpulan");
+  const [searchTerm, setSearchTerm] = useState("");
   const [filterSubject, setFilterSubject] = useState("ALL");
   const [filterClass, setFilterClass] = useState("ALL");
   const [filterJenis, setFilterJenis] = useState<"ALL" | "utama" | "remidial">("ALL");
@@ -121,6 +126,17 @@ export function SubmissionReviewTab({
     return map;
   }, [submissions]);
 
+  const matchesSearch = (nama: string, kelas: string, absen: number, mapel: string) => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      nama.toLowerCase().includes(q) ||
+      kelas.toLowerCase().includes(q) ||
+      String(absen).includes(q) ||
+      mapel.toLowerCase().includes(q)
+    );
+  };
+
   const filtered = useMemo(() => {
     return submissions
       .filter((s) => {
@@ -133,6 +149,7 @@ export function SubmissionReviewTab({
           const st = submissionStatusMap.get(s.id)?.status;
           if (st !== filterStatusRemidial) return false;
         }
+        if (!matchesSearch(s.namaSiswa, s.kelas, s.noAbsen, s.mataPelajaran)) return false;
         return true;
       })
       .sort(
@@ -146,6 +163,7 @@ export function SubmissionReviewTab({
     filterJenis,
     filterStatusRemidial,
     submissionStatusMap,
+    searchTerm,
   ]);
 
   const allFinalSummaries = useMemo(
@@ -163,9 +181,12 @@ export function SubmissionReviewTab({
       ) {
         return false;
       }
+      if (!matchesSearch(item.namaSiswa, item.kelas, item.noAbsen, item.mataPelajaran)) {
+        return false;
+      }
       return true;
     });
-  }, [allFinalSummaries, filterSubject, filterClass, filterStatusRemidial]);
+  }, [allFinalSummaries, filterSubject, filterClass, filterStatusRemidial, searchTerm]);
 
   const remedialSubmissions = useMemo(() => {
     return submissions
@@ -173,22 +194,26 @@ export function SubmissionReviewTab({
         if (!isRemedialSubmission(s)) return false;
         if (filterSubject !== "ALL" && s.mataPelajaran !== filterSubject) return false;
         if (filterClass !== "ALL" && normalizeKelas(s.kelas) !== filterClass) return false;
+        if (!matchesSearch(s.namaSiswa, s.kelas, s.noAbsen, s.mataPelajaran)) return false;
         return true;
       })
       .sort(
         (a, b) =>
           new Date(b.waktuSelesai).getTime() - new Date(a.waktuSelesai).getTime()
       );
-  }, [submissions, filterSubject, filterClass]);
+  }, [submissions, filterSubject, filterClass, searchTerm]);
 
   const studentsNeedingRemedial = useMemo(() => {
     return allFinalSummaries.filter((item) => {
       if (item.statusRemidial !== "perlu_remidial") return false;
       if (filterSubject !== "ALL" && item.mataPelajaran !== filterSubject) return false;
       if (filterClass !== "ALL" && normalizeKelas(item.kelas) !== filterClass) return false;
+      if (!matchesSearch(item.namaSiswa, item.kelas, item.noAbsen, item.mataPelajaran)) {
+        return false;
+      }
       return true;
     });
-  }, [allFinalSummaries, filterSubject, filterClass]);
+  }, [allFinalSummaries, filterSubject, filterClass, searchTerm]);
 
   const isIsianReviewedByTeacher = (sub: StudentSubmission) =>
     Boolean(
@@ -217,9 +242,10 @@ export function SubmissionReviewTab({
       const reviewed = isIsianReviewedByTeacher(s);
       if (filterIsianStatus === "belum" && reviewed) return false;
       if (filterIsianStatus === "sudah" && !reviewed) return false;
+      if (!matchesSearch(s.namaSiswa, s.kelas, s.noAbsen, s.mataPelajaran)) return false;
       return true;
     });
-  }, [allIsianSubmissions, filterSubject, filterClass, filterJenis, filterIsianStatus]);
+  }, [allIsianSubmissions, filterSubject, filterClass, filterJenis, filterIsianStatus, searchTerm]);
 
   const pendingIsianCount = useMemo(
     () => allIsianSubmissions.filter((s) => !isIsianReviewedByTeacher(s)).length,
@@ -245,6 +271,23 @@ export function SubmissionReviewTab({
       pendingRemReview,
     };
   }, [allFinalSummaries]);
+
+  const hasActiveFilter =
+    searchTerm.trim() !== "" ||
+    filterSubject !== "ALL" ||
+    filterClass !== "ALL" ||
+    filterJenis !== "ALL" ||
+    filterStatusRemidial !== "ALL" ||
+    filterIsianStatus !== "ALL";
+
+  const resetAllFilters = () => {
+    setSearchTerm("");
+    setFilterSubject("ALL");
+    setFilterClass("ALL");
+    setFilterJenis("ALL");
+    setFilterStatusRemidial("ALL");
+    setFilterIsianStatus("ALL");
+  };
 
   const openInspect = (
     sub: StudentSubmission,
@@ -439,7 +482,7 @@ export function SubmissionReviewTab({
         `"${s.kelas}"`,
         s.noAbsen,
         `"${s.mataPelajaran}"`,
-        isRemedialSubmission(s) ? "Remidial (5 Soal)" : "Ujian Utama",
+        isRemedialSubmission(s) ? "Remidial" : "Ujian Utama",
         s.attemptNumber || 1,
         remInfo?.skorAsli ?? s.skorAkhir,
         remInfo?.nilaiFinal ?? s.skorAkhir,
@@ -471,7 +514,7 @@ export function SubmissionReviewTab({
       "Mata Pelajaran",
       "KKM",
       "Nilai Awal",
-      "Skor Remidial (5 Soal)",
+      "Skor Remidial",
       "Nilai Final",
       "Status Remidial",
       "TP Tuntas",
@@ -514,306 +557,306 @@ export function SubmissionReviewTab({
     URL.revokeObjectURL(url);
   };
 
-  const renderStatusPill = (status: StatusRemidial, kktp?: number) => {
+  const renderStatusText = (status: StatusRemidial, kktp?: number) => {
     if (status === "sudah_remidial") {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-200 text-[11px] font-bold">
-          <CheckCircle2 size={12} />
-          Sudah Remidial {kktp ? `(KKM ${kktp})` : "(KKM)"}
+        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+          <CheckCircle2 size={13} />
+          <span>Sudah Remidial {kktp ? `(KKM ${kktp})` : ""}</span>
         </span>
       );
     }
     if (status === "perlu_remidial") {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-amber-800 dark:text-amber-200 text-[11px] font-bold">
-          <AlertTriangle size={12} />
-          Perlu Remidial
+        <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
+          <AlertTriangle size={13} />
+          <span>Perlu Remidial</span>
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
-        <Award size={12} />
-        Tuntas
+      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+        <Award size={13} />
+        <span>Tuntas</span>
       </span>
     );
   };
 
-  const renderTpPills = (sub: StudentSubmission) => {
-    const tpOk = sub.analisisTP.filter((t) => t.tercapai);
-    const tpBad = sub.analisisTP.filter((t) => !t.tercapai);
-
+  const renderCompactTpSummary = (
+    tpOk: { kodeTP: string; deskripsiTP: string; persentase: number }[],
+    tpBad: { kodeTP: string; deskripsiTP: string; persentase: number }[]
+  ) => {
+    const total = tpOk.length + tpBad.length;
+    if (total === 0) {
+      return <span className="text-xs text-emerald-800/50 dark:text-emerald-200/50">-</span>;
+    }
     return (
-      <div className="space-y-1.5 text-[11px]">
-        <div className="flex flex-wrap items-center gap-1">
-          <span className="font-bold text-emerald-700 dark:text-emerald-300">
-            Tuntas ({tpOk.length}):
-          </span>
-          {tpOk.length === 0 ? (
-            <span className="text-emerald-800/55 dark:text-emerald-200/55">-</span>
-          ) : (
-            tpOk.slice(0, 4).map((t) => (
-              <span
-                key={t.kodeTP}
-                title={`${t.kodeTP}: ${t.deskripsiTP} (${t.persentase}%)`}
-                className="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-800 dark:text-emerald-200 font-mono-tabular font-semibold"
-              >
-                {t.kodeTP} ({t.persentase}%)
-              </span>
-            ))
-          )}
-          {tpOk.length > 4 && (
-            <span className="text-emerald-700 dark:text-emerald-300 font-semibold">
-              +{tpOk.length - 4}
+      <div className="space-y-0.5 text-xs">
+        <div className="font-mono-tabular font-semibold text-emerald-950 dark:text-emerald-50">
+          {tpOk.length}/{total} TP Tuntas
+          {tpBad.length > 0 && (
+            <span className="text-amber-700 dark:text-amber-300 font-medium">
+              {" "}
+              · {tpBad.length} Bimbingan
             </span>
           )}
         </div>
-
-        <div className="flex flex-wrap items-center gap-1">
-          <span className="font-bold text-amber-700 dark:text-amber-300">
-            Perlu Bimbingan ({tpBad.length}):
-          </span>
-          {tpBad.length === 0 ? (
-            <span className="text-emerald-700/70 dark:text-emerald-300/70">Semua TP Tuntas</span>
-          ) : (
-            tpBad.slice(0, 4).map((t) => (
-              <span
-                key={t.kodeTP}
-                title={`${t.kodeTP}: ${t.deskripsiTP} (${t.persentase}%)`}
-                className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-900 dark:text-amber-200 font-mono-tabular font-semibold"
-              >
-                {t.kodeTP} ({t.persentase}%)
-              </span>
-            ))
-          )}
-          {tpBad.length > 4 && (
-            <span className="text-amber-700 dark:text-amber-300 font-semibold">
-              +{tpBad.length - 4}
-            </span>
-          )}
-        </div>
+        {tpBad.length > 0 ? (
+          <div
+            className="text-[11px] font-mono-tabular text-amber-800/85 dark:text-amber-200/85 truncate max-w-[220px]"
+            title={tpBad.map((t) => `${t.kodeTP} (${t.persentase}%)`).join(", ")}
+          >
+            Bimbingan: {tpBad.map((t) => t.kodeTP).join(", ")}
+          </div>
+        ) : (
+          <div className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
+            Seluruh kompetensi tercapai
+          </div>
+        )}
       </div>
     );
   };
 
   return (
     <div className="space-y-5">
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-emerald-950 dark:text-emerald-50">
-            Nilai Final, Analisis TP &amp; Koreksi Remidial
+            Nilai &amp; Koreksi
           </h2>
           <p className="text-xs text-emerald-800/75 dark:text-emerald-200/75">
-            Pantau TP yang tuntas dan perlu bimbingan, status remidial siswa, koreksi 5 soal remidial maupun uraian, dan rekap Nilai Final (otomatis KKM setelah remidial).
+            Koreksi jawaban isian/uraian, kelola remidial, dan pantau Nilai Final serta ketercapaian TP siswa.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {subView === "rekap_final" ? (
-            <button
-              type="button"
-              onClick={exportFinalSummaryCsv}
-              disabled={filteredFinalSummaries.length === 0}
-              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-2xl liquid-glass text-sm font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/10 disabled:opacity-40 cursor-pointer"
-            >
-              <Download size={15} />
-              <span>Unduh CSV Nilai Final</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={exportCsv}
-              disabled={filtered.length === 0}
-              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-2xl liquid-glass text-sm font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/10 disabled:opacity-40 cursor-pointer"
-            >
-              <Download size={15} />
-              <span>Unduh Rekap CSV</span>
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={subView === "rekap_final" ? exportFinalSummaryCsv : exportCsv}
+          disabled={
+            subView === "rekap_final"
+              ? filteredFinalSummaries.length === 0
+              : filtered.length === 0
+          }
+          className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-2xl liquid-glass text-xs sm:text-sm font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/10 disabled:opacity-40 cursor-pointer"
+        >
+          <Download size={15} />
+          <span>{subView === "rekap_final" ? "Unduh CSV Final" : "Unduh CSV"}</span>
+        </button>
       </div>
 
-      {/* Ringkasan KPI Remidial & Nilai Final */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="liquid-glass rounded-3xl p-4">
-          <div className="text-xs text-emerald-800/70 dark:text-emerald-200/70">
+      {/* Compact Segmented Summary Bar */}
+      <div className="liquid-glass rounded-3xl grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-emerald-900/10 dark:divide-white/10">
+        <div className="px-5 py-3.5">
+          <div className="text-[11px] font-medium text-emerald-800/70 dark:text-emerald-200/70">
             Total Data Nilai Final
           </div>
-          <div className="mt-1 text-2xl font-bold font-mono-tabular text-emerald-950 dark:text-emerald-50">
+          <div className="mt-0.5 text-xl font-bold font-mono-tabular text-emerald-950 dark:text-emerald-50">
             {remedialStats.total}
           </div>
         </div>
-        <div className="liquid-glass rounded-3xl p-4">
-          <div className="text-xs text-emerald-800/70 dark:text-emerald-200/70">
+        <div className="px-5 py-3.5">
+          <div className="text-[11px] font-medium text-emerald-800/70 dark:text-emerald-200/70">
             Tuntas Langsung
           </div>
-          <div className="mt-1 text-2xl font-bold font-mono-tabular text-emerald-700 dark:text-emerald-300">
+          <div className="mt-0.5 text-xl font-bold font-mono-tabular text-emerald-700 dark:text-emerald-300">
             {remedialStats.tuntas}
           </div>
         </div>
-        <div className="liquid-glass rounded-3xl p-4">
-          <div className="text-xs text-emerald-800/70 dark:text-emerald-200/70">
-            Sudah Remidial (Nilai KKM)
+        <div className="px-5 py-3.5">
+          <div className="text-[11px] font-medium text-emerald-800/70 dark:text-emerald-200/70">
+            Sudah Remidial (KKM)
           </div>
-          <div className="mt-1 text-2xl font-bold font-mono-tabular text-emerald-700 dark:text-emerald-300">
+          <div className="mt-0.5 text-xl font-bold font-mono-tabular text-emerald-700 dark:text-emerald-300">
             {remedialStats.sudah}
           </div>
         </div>
-        <div className="liquid-glass rounded-3xl p-4">
-          <div className="text-xs text-amber-800/80 dark:text-amber-200/80">
-            Perlu Remidial (Belum KKM)
+        <div className="px-5 py-3.5">
+          <div className="text-[11px] font-medium text-amber-800/80 dark:text-amber-200/80">
+            Perlu Remidial
           </div>
-          <div className="mt-1 text-2xl font-bold font-mono-tabular text-amber-700 dark:text-amber-300">
+          <div className="mt-0.5 text-xl font-bold font-mono-tabular text-amber-700 dark:text-amber-300">
             {remedialStats.perlu}
           </div>
         </div>
       </div>
 
-      {/* Sub-View Switcher + Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap p-1.5 rounded-2xl bg-emerald-950/6 dark:bg-emerald-950/50 border border-emerald-600/15 gap-1">
-          <button
-            type="button"
-            onClick={() => setSubView("daftar")}
-            className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-              subView === "daftar"
-                ? "bg-emerald-600 text-white shadow-sm"
-                : "text-emerald-900/75 dark:text-emerald-100/75 hover:text-emerald-950 dark:hover:text-white"
-            }`}
-          >
-            Semua Hasil &amp; Analisis TP ({submissions.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubView("isian")}
-            className={`inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-              subView === "isian"
-                ? "bg-sky-600 text-white shadow-sm"
-                : "text-emerald-900/75 dark:text-emerald-100/75 hover:text-emerald-950 dark:hover:text-white"
-            }`}
-          >
-            <PenLine size={13} />
-            <span>Koreksi Jawaban Isian ({allIsianSubmissions.length})</span>
-            {pendingIsianCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-white/25 text-[10px] font-mono-tabular font-bold">
-                {pendingIsianCount}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubView("remidial")}
-            className={`inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-              subView === "remidial"
-                ? "bg-amber-600 text-white shadow-sm"
-                : "text-emerald-900/75 dark:text-emerald-100/75 hover:text-emerald-950 dark:hover:text-white"
-            }`}
-          >
-            <RefreshCw size={13} />
-            <span>
-              Remidial &amp; Koreksi 5 Soal ({remedialSubmissions.length})
+      {/* Segmented Sub-View Bar */}
+      <div className="inline-flex flex-wrap p-1 rounded-2xl bg-emerald-950/6 dark:bg-emerald-950/50 border border-emerald-600/15 gap-1">
+        <button
+          type="button"
+          onClick={() => setSubView("daftar")}
+          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            subView === "daftar"
+              ? "bg-emerald-600 text-white shadow-xs"
+              : "text-emerald-900/75 dark:text-emerald-100/75 hover:bg-emerald-500/10"
+          }`}
+        >
+          Semua Hasil <span className="font-mono-tabular opacity-80">· {submissions.length}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSubView("isian")}
+          className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            subView === "isian"
+              ? "bg-sky-600 text-white shadow-xs"
+              : "text-emerald-900/75 dark:text-emerald-100/75 hover:bg-emerald-500/10"
+          }`}
+        >
+          <PenLine size={13} />
+          <span>
+            Koreksi Isian{" "}
+            <span className="font-mono-tabular opacity-80">
+              · {allIsianSubmissions.length}
+              {pendingIsianCount > 0 ? ` (${pendingIsianCount} belum)` : ""}
             </span>
-            {remedialStats.pendingRemReview > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-white/25 text-[10px] font-mono-tabular font-bold">
-                {remedialStats.pendingRemReview}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubView("rekap_final")}
-            className={`inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-              subView === "rekap_final"
-                ? "bg-emerald-600 text-white shadow-sm"
-                : "text-emerald-900/75 dark:text-emerald-100/75 hover:text-emerald-950 dark:hover:text-white"
-            }`}
-          >
-            <FileSpreadsheet size={13} />
-            <span>Rekap Nilai Final ({allFinalSummaries.length})</span>
-          </button>
-        </div>
+          </span>
+        </button>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={filterSubject}
-            onChange={(e) => setFilterSubject(e.target.value)}
-            className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-xs sm:text-sm text-emerald-950 dark:text-emerald-50"
-          >
-            <option value="ALL">Semua Mata Pelajaran</option>
-            {subjectNames.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
+        <button
+          type="button"
+          onClick={() => setSubView("remidial")}
+          className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            subView === "remidial"
+              ? "bg-amber-600 text-white shadow-xs"
+              : "text-emerald-900/75 dark:text-emerald-100/75 hover:bg-emerald-500/10"
+          }`}
+        >
+          <RefreshCw size={13} />
+          <span>
+            Remidial{" "}
+            <span className="font-mono-tabular opacity-80">
+              · {remedialSubmissions.length}
+              {remedialStats.pendingRemReview > 0
+                ? ` (${remedialStats.pendingRemReview} tunggu)`
+                : ""}
+            </span>
+          </span>
+        </button>
 
-          <select
-            value={filterClass}
-            onChange={(e) => setFilterClass(e.target.value)}
-            className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-xs sm:text-sm text-emerald-950 dark:text-emerald-50"
-          >
-            <option value="ALL">Semua Kelas</option>
-            {STANDARD_CLASSES.map((kls) => (
-              <option key={kls} value={kls}>
-                {kls}
-              </option>
-            ))}
-          </select>
-
-          {(subView === "daftar" || subView === "isian") && (
-            <select
-              value={filterJenis}
-              onChange={(e) =>
-                setFilterJenis(e.target.value as "ALL" | "utama" | "remidial")
-              }
-              className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-xs sm:text-sm text-emerald-950 dark:text-emerald-50"
-            >
-              <option value="ALL">Semua Jenis Asesmen</option>
-              <option value="utama">Ujian Utama</option>
-              <option value="remidial">Remidial (5 Soal)</option>
-            </select>
-          )}
-
-          {subView === "isian" && (
-            <select
-              value={filterIsianStatus}
-              onChange={(e) =>
-                setFilterIsianStatus(e.target.value as "ALL" | "belum" | "sudah")
-              }
-              className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-xs sm:text-sm text-emerald-950 dark:text-emerald-50"
-            >
-              <option value="ALL">Semua Status Koreksi</option>
-              <option value="belum">Belum Dikoreksi Guru</option>
-              <option value="sudah">Sudah Dikoreksi Guru</option>
-            </select>
-          )}
-
-          {(subView === "daftar" || subView === "rekap_final") && (
-            <select
-              value={filterStatusRemidial}
-              onChange={(e) =>
-                setFilterStatusRemidial(e.target.value as "ALL" | StatusRemidial)
-              }
-              className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-xs sm:text-sm text-emerald-950 dark:text-emerald-50"
-            >
-              <option value="ALL">Semua Status Remidial</option>
-              <option value="tuntas">Tuntas</option>
-              <option value="perlu_remidial">Perlu Remidial</option>
-              <option value="sudah_remidial">Sudah Remidial (KKM)</option>
-            </select>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={() => setSubView("rekap_final")}
+          className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            subView === "rekap_final"
+              ? "bg-emerald-600 text-white shadow-xs"
+              : "text-emerald-900/75 dark:text-emerald-100/75 hover:bg-emerald-500/10"
+          }`}
+        >
+          <FileSpreadsheet size={13} />
+          <span>
+            Rekap Nilai Final <span className="font-mono-tabular opacity-80">· {allFinalSummaries.length}</span>
+          </span>
+        </button>
       </div>
 
-      {/* VIEW 1: SEMUA HASIL & ANALISIS TP */}
+      {/* Unified Practical Filter Bar */}
+      <div className="liquid-glass rounded-3xl p-3.5 flex flex-wrap items-center gap-2.5">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search
+            size={15}
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-emerald-700/60 dark:text-emerald-300/60"
+          />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Cari nama siswa, absen, atau mapel..."
+            className="w-full min-h-[40px] pl-9 pr-3 py-2 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-xs sm:text-sm text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+        </div>
+
+        <select
+          value={filterSubject}
+          onChange={(e) => setFilterSubject(e.target.value)}
+          className="min-h-[40px] px-3 py-2 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-xs text-emerald-950 dark:text-emerald-50"
+        >
+          <option value="ALL">Semua Mapel</option>
+          {subjectNames.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={filterClass}
+          onChange={(e) => setFilterClass(e.target.value)}
+          className="min-h-[40px] px-3 py-2 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-xs text-emerald-950 dark:text-emerald-50"
+        >
+          <option value="ALL">Semua Kelas</option>
+          {STANDARD_CLASSES.map((kls) => (
+            <option key={kls} value={kls}>
+              {kls}
+            </option>
+          ))}
+        </select>
+
+        {(subView === "daftar" || subView === "isian") && (
+          <select
+            value={filterJenis}
+            onChange={(e) =>
+              setFilterJenis(e.target.value as "ALL" | "utama" | "remidial")
+            }
+            className="min-h-[40px] px-3 py-2 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-xs text-emerald-950 dark:text-emerald-50"
+          >
+            <option value="ALL">Semua Jenis</option>
+            <option value="utama">Ujian Utama</option>
+            <option value="remidial">Remidial</option>
+          </select>
+        )}
+
+        {subView === "isian" && (
+          <select
+            value={filterIsianStatus}
+            onChange={(e) =>
+              setFilterIsianStatus(e.target.value as "ALL" | "belum" | "sudah")
+            }
+            className="min-h-[40px] px-3 py-2 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-xs text-emerald-950 dark:text-emerald-50"
+          >
+            <option value="ALL">Semua Koreksi</option>
+            <option value="belum">Belum Dikoreksi</option>
+            <option value="sudah">Sudah Dikoreksi</option>
+          </select>
+        )}
+
+        {(subView === "daftar" || subView === "rekap_final") && (
+          <select
+            value={filterStatusRemidial}
+            onChange={(e) =>
+              setFilterStatusRemidial(e.target.value as "ALL" | StatusRemidial)
+            }
+            className="min-h-[40px] px-3 py-2 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-xs text-emerald-950 dark:text-emerald-50"
+          >
+            <option value="ALL">Semua Status</option>
+            <option value="tuntas">Tuntas</option>
+            <option value="perlu_remidial">Perlu Remidial</option>
+            <option value="sudah_remidial">Sudah Remidial</option>
+          </select>
+        )}
+
+        {hasActiveFilter && (
+          <button
+            type="button"
+            onClick={resetAllFilters}
+            className="inline-flex items-center gap-1 min-h-[40px] px-3 py-2 rounded-2xl border border-emerald-900/15 dark:border-white/15 text-xs font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/10 cursor-pointer"
+          >
+            <RotateCcw size={13} />
+            <span>Reset</span>
+          </button>
+        )}
+      </div>
+
+      {/* VIEW 1: SEMUA HASIL */}
       {subView === "daftar" &&
         (filtered.length === 0 ? (
-          <div className="liquid-glass rounded-3xl p-10 text-center space-y-2">
+          <div className="liquid-glass rounded-3xl p-10 text-center space-y-1.5">
             <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-50">
-              Belum ada data pengumpulan ujian siswa yang sesuai filter.
+              Belum ada data pengumpulan ujian pada filter ini.
             </p>
             <p className="text-xs text-emerald-800/70 dark:text-emerald-200/70">
-              Hasil ujian utama maupun remidial 5 soal akan muncul di daftar ini beserta analisis TP tuntas, TP perlu bimbingan, dan Nilai Final.
+              Ubah filter atau cari nama siswa lain untuk menampilkan hasil ujian.
             </p>
           </div>
         ) : (
@@ -821,185 +864,143 @@ export function SubmissionReviewTab({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
-                  <tr className="border-b border-emerald-500/15 text-xs text-emerald-800/75 dark:text-emerald-200/75">
-                    <th className="py-3.5 px-4 font-semibold">Siswa &amp; Mapel</th>
-                    <th className="py-3.5 px-4 font-semibold">
-                      TP Tuntas &amp; Perlu Bimbingan
-                    </th>
-                    <th className="py-3.5 px-4 font-semibold text-right">
-                      Skor &amp; Nilai Final
-                    </th>
-                    <th className="py-3.5 px-4 font-semibold">
-                      Status Remidial &amp; Koreksi
-                    </th>
-                    <th className="py-3.5 px-4 font-semibold text-right">Aksi</th>
+                  <tr className="border-b border-emerald-900/10 dark:border-white/10 text-[11px] uppercase tracking-wider text-emerald-800/70 dark:text-emerald-200/70 bg-emerald-500/4">
+                    <th className="py-3 px-4 font-semibold">Siswa &amp; Mapel</th>
+                    <th className="py-3 px-4 font-semibold">Capaian TP</th>
+                    <th className="py-3 px-4 font-semibold text-right">Nilai Final</th>
+                    <th className="py-3 px-4 font-semibold">Status &amp; Koreksi</th>
+                    <th className="py-3 px-4 font-semibold text-right">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-emerald-500/10">
+                <tbody className="divide-y divide-emerald-900/8 dark:divide-white/8">
                   {filtered.map((sub) => {
                     const isRem = isRemedialSubmission(sub);
                     const remInfo = submissionStatusMap.get(sub.id);
                     const nilaiFinal = remInfo?.nilaiFinal ?? sub.skorAkhir;
                     const skorAsli = remInfo?.skorAsli ?? sub.skorAkhir;
+                    const tpOk = sub.analisisTP.filter((t) => t.tercapai);
+                    const tpBad = sub.analisisTP.filter((t) => !t.tercapai);
 
                     return (
-                      <tr key={sub.id} className="hover:bg-emerald-500/5 transition-colors">
-                        <td className="py-3.5 px-4">
+                      <tr key={sub.id} className="hover:bg-emerald-500/4 transition-colors">
+                        <td className="py-3 px-4">
                           <div className="font-semibold text-emerald-950 dark:text-emerald-50">
                             {sub.namaSiswa}
                           </div>
-                          <div className="text-xs text-emerald-800/70 dark:text-emerald-200/70 font-mono-tabular">
-                            {sub.kelas} · Absen {sub.noAbsen}
-                          </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                          <div className="text-xs text-emerald-800/75 dark:text-emerald-200/75">
+                            <span className="font-mono-tabular">{sub.kelas} · Absen {sub.noAbsen}</span>
+                            {" · "}
                             <span className="font-medium text-emerald-950 dark:text-emerald-100">
                               {sub.mataPelajaran}
                             </span>
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                isRem
-                                  ? "bg-amber-500/15 text-amber-800 dark:text-amber-200"
-                                  : "bg-emerald-500/12 text-emerald-800 dark:text-emerald-200"
-                              }`}
-                            >
-                              {isRem
-                                ? "Remidial 5 Soal"
-                                : `Ujian #${sub.attemptNumber || 1}`}
-                            </span>
                           </div>
-                          <div className="text-[11px] text-emerald-800/60 dark:text-emerald-200/60 mt-0.5">
-                            {new Date(sub.waktuSelesai).toLocaleString("id-ID")} · KKM {sub.kktp}
+                          <div className="text-[11px] text-emerald-800/60 dark:text-emerald-200/60 mt-0.5 font-mono-tabular">
+                            <span
+                              className={
+                                isRem
+                                  ? "font-semibold text-amber-700 dark:text-amber-300"
+                                  : "font-semibold text-emerald-700 dark:text-emerald-300"
+                              }
+                            >
+                              {isRem ? "Remidial" : `Ujian #${sub.attemptNumber || 1}`}
+                            </span>
+                            {" · "}
+                            KKM {sub.kktp}
+                            {" · "}
+                            {new Date(sub.waktuSelesai).toLocaleDateString("id-ID", {
+                              day: "2-digit",
+                              month: "short",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
                           </div>
                         </td>
 
-                        <td className="py-3.5 px-4 max-w-xs">{renderTpPills(sub)}</td>
+                        <td className="py-3 px-4">{renderCompactTpSummary(tpOk, tpBad)}</td>
 
-                        <td className="py-3.5 px-4 text-right font-mono-tabular whitespace-nowrap">
-                          <div className="text-[10px] font-semibold uppercase tracking-wide text-emerald-800/60 dark:text-emerald-200/60">
-                            Nilai Final
-                          </div>
+                        <td className="py-3 px-4 text-right font-mono-tabular whitespace-nowrap">
                           <div className="text-lg font-extrabold text-emerald-700 dark:text-emerald-300">
                             {nilaiFinal}
                           </div>
                           {(isRem || nilaiFinal !== skorAsli) && (
-                            <div className="text-[11px] text-emerald-800/75 dark:text-emerald-200/75">
-                              {isRem
-                                ? `Skor 5 Soal: ${skorAsli}`
-                                : `Skor Asli: ${skorAsli}`}
+                            <div className="text-[11px] text-emerald-800/65 dark:text-emerald-200/65">
+                              Asli: {skorAsli}
                             </div>
                           )}
                         </td>
 
-                        <td className="py-3.5 px-4 text-xs space-y-1.5">
-                          <div>
-                            {remInfo &&
-                              renderStatusPill(remInfo.status, sub.kktp)}
-                          </div>
-                          <div>
+                        <td className="py-3 px-4 space-y-1">
+                          <div>{remInfo && renderStatusText(remInfo.status, sub.kktp)}</div>
+                          <div className="text-[11px] text-emerald-800/75 dark:text-emerald-200/75">
                             {sub.sudahDitinjauGuru ? (
-                              <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
-                                <UserCheck size={13} />
-                                {isRem ? "Remidial Dikoreksi Guru" : "Disahkan Guru"}
+                              <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-medium">
+                                <UserCheck size={12} />
+                                {isRem ? "Dikoreksi Guru" : "Disahkan Guru"}
                               </span>
                             ) : isRem ? (
-                              <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-300">
-                                <AlertCircle size={13} />
-                                Perlu Koreksi 5 Soal Guru
+                              <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300 font-medium">
+                                <AlertCircle size={12} />
+                                Perlu Koreksi Guru
                               </span>
                             ) : sub.perluTinjauanGuru ? (
-                              <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-300">
-                                <Sparkles size={13} />
-                                Rekomendasi AI (Perlu Tinjau)
+                              <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300 font-medium">
+                                <Sparkles size={12} />
+                                Tinjau Uraian (AI)
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
-                                <CheckCircle2 size={13} />
-                                Otomatis Sistem
-                              </span>
+                              <span>Otomatis Sistem</span>
                             )}
+                            {sub.sheetsSyncStatus === "sent" && " · Sheets OK"}
+                            {sub.sheetsSyncStatus === "failed" && " · Sheets Gagal"}
                           </div>
                           {(sub.autoSubmitPelanggaran || (sub.jumlahPelanggaran || 0) > 0) && (
-                            <div>
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-500/12 border border-red-500/30 text-red-700 dark:text-red-300 font-semibold">
-                                <ShieldAlert size={12} />
-                                {sub.autoSubmitPelanggaran
-                                  ? `Auto-Submit (${sub.jumlahPelanggaran || 3}/3)`
-                                  : `${sub.jumlahPelanggaran || 0}/3 Pelanggaran`}
-                              </span>
-                            </div>
-                          )}
-                          {sub.sheetsSyncStatus && (
-                            <div>
-                              {sub.sheetsSyncStatus === "sent" ? (
-                                <span
-                                  title={sub.sheetsSyncMessage || "Terkirim ke Google Sheets"}
-                                  className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300"
-                                >
-                                  <CheckCircle2 size={12} />
-                                  Sheets: Terkirim
-                                </span>
-                              ) : sub.sheetsSyncStatus === "pending" ? (
-                                <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-300">
-                                  <Loader2 size={12} className="animate-spin" />
-                                  Sheets: Mengirim...
-                                </span>
-                              ) : (
-                                <span
-                                  title={sub.sheetsSyncMessage || "Gagal kirim ke Google Sheets"}
-                                  className="inline-flex items-center gap-1 font-semibold text-red-600 dark:text-red-400"
-                                >
-                                  <AlertCircle size={12} />
-                                  Sheets: Gagal
-                                </span>
-                              )}
+                            <div className="text-[11px] font-semibold text-red-700 dark:text-red-300 inline-flex items-center gap-1">
+                              <ShieldAlert size={12} />
+                              {sub.autoSubmitPelanggaran
+                                ? `Auto-Submit (${sub.jumlahPelanggaran || 3}/3)`
+                                : `${sub.jumlahPelanggaran}/3 Pelanggaran`}
                             </div>
                           )}
                         </td>
 
-                        <td className="py-3.5 px-4 text-right">
-                          <div className="inline-flex items-center gap-2">
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
                             {hasWebhook && onSendToSheets && (
                               <button
                                 type="button"
                                 onClick={() => void handleManualSync(sub)}
                                 disabled={syncingId === sub.id}
-                                title="Kirim data hasil ujian ini ke Google Sheets"
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg liquid-glass hover:bg-emerald-500/10 text-emerald-800 dark:text-emerald-100 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                title="Kirim ke Google Sheets"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-emerald-900/15 dark:border-white/15 hover:bg-emerald-500/10 text-emerald-800 dark:text-emerald-100 text-xs font-semibold cursor-pointer disabled:opacity-50"
                               >
                                 {syncingId === sub.id ? (
-                                  <Loader2 size={13} className="animate-spin" />
+                                  <Loader2 size={12} className="animate-spin" />
                                 ) : (
-                                  <Send size={13} />
+                                  <Send size={12} />
                                 )}
-                                <span>
-                                  {sub.sheetsSyncStatus === "sent"
-                                    ? "Kirim Ulang"
-                                    : "Sheets"}
-                                </span>
+                                <span>Sheets</span>
                               </button>
                             )}
                             <button
                               type="button"
                               onClick={() => openInspect(sub)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
                             >
                               <Eye size={13} />
-                              <span>{isRem ? "Koreksi 5 Soal" : "Tinjau & Koreksi"}</span>
+                              <span>{isRem ? "Koreksi" : "Tinjau"}</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => requestDeleteSubmission(sub)}
-                              className={`inline-flex items-center gap-1 p-1.5 rounded-lg text-red-600 hover:bg-red-500/10 cursor-pointer ${
-                                isRem ? "px-2 text-xs font-semibold" : ""
-                              }`}
+                              className="p-2 rounded-xl text-red-600 hover:bg-red-500/10 cursor-pointer"
                               title={
                                 isRem
-                                  ? "Hapus Riwayat Remidial (Nilai Final kembali ke nilai sebelum remidial)"
+                                  ? "Hapus Riwayat Remidial"
                                   : "Hapus Data Pengumpulan"
                               }
+                              aria-label="Hapus Data"
                             >
                               <Trash2 size={14} />
-                              {isRem && <span>Hapus Remidial</span>}
                             </button>
                           </div>
                         </td>
@@ -1012,185 +1013,173 @@ export function SubmissionReviewTab({
           </div>
         ))}
 
-      {/* VIEW 1B: MENU KOREKSI JAWABAN ISIAN SINGKAT */}
-      {subView === "isian" && (
-        <div className="space-y-4">
-          <div>
-            <h3 className="text-base font-bold text-emerald-950 dark:text-emerald-50">
-              Menu Koreksi Jawaban Isian Singkat
-            </h3>
-            <p className="text-xs text-emerald-800/75 dark:text-emerald-200/75">
-              Periksa jawaban isian singkat siswa (misalnya variasi ejaan, satuan, atau sinonim yang valid), sesuaikan skor per butir, dan sahkan Nilai Final agar langsung tampil di akun siswa.
+      {/* VIEW 2: KOREKSI ISIAN SINGKAT */}
+      {subView === "isian" &&
+        (filteredIsianSubmissions.length === 0 ? (
+          <div className="liquid-glass rounded-3xl p-10 text-center">
+            <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-50">
+              Belum ada pengumpulan dengan soal Isian Singkat pada filter ini.
             </p>
           </div>
+        ) : (
+          <div className="liquid-glass rounded-3xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-emerald-900/10 dark:border-white/10 text-[11px] uppercase tracking-wider text-emerald-800/70 dark:text-emerald-200/70 bg-emerald-500/4">
+                    <th className="py-3 px-4 font-semibold">Siswa &amp; Mapel</th>
+                    <th className="py-3 px-4 font-semibold">Pratinjau Jawaban Isian</th>
+                    <th className="py-3 px-4 font-semibold text-right">Nilai Final</th>
+                    <th className="py-3 px-4 font-semibold">Status</th>
+                    <th className="py-3 px-4 font-semibold text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-emerald-900/8 dark:divide-white/8">
+                  {filteredIsianSubmissions.map((sub) => {
+                    const isRem = isRemedialSubmission(sub);
+                    const remInfo = submissionStatusMap.get(sub.id);
+                    const isianItems = sub.detailJawaban.filter(
+                      (d) => d.tipeSoal === TipeSoal.ISIAN_SINGKAT
+                    );
+                    const reviewed = isIsianReviewedByTeacher(sub);
+                    const isianPts = isianItems.reduce((a, b) => a + b.skorDiperoleh, 0);
+                    const isianMax = isianItems.reduce((a, b) => a + b.bobotMaksimal, 0);
 
-          {filteredIsianSubmissions.length === 0 ? (
-            <div className="liquid-glass rounded-3xl p-10 text-center space-y-2">
-              <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-50">
-                Belum ada pengumpulan ujian dengan soal Isian Singkat pada filter ini.
-              </p>
-            </div>
-          ) : (
-            <div className="liquid-glass rounded-3xl overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-sm">
-                  <thead>
-                    <tr className="border-b border-emerald-500/15 text-xs text-emerald-800/75 dark:text-emerald-200/75">
-                      <th className="py-3.5 px-4 font-semibold">Siswa &amp; Mapel</th>
-                      <th className="py-3.5 px-4 font-semibold">
-                        Ringkasan Jawaban Isian Singkat
-                      </th>
-                      <th className="py-3.5 px-4 font-semibold text-right">
-                        Nilai Final
-                      </th>
-                      <th className="py-3.5 px-4 font-semibold">Status Koreksi</th>
-                      <th className="py-3.5 px-4 font-semibold text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-emerald-500/10">
-                    {filteredIsianSubmissions.map((sub) => {
-                      const isRem = isRemedialSubmission(sub);
-                      const remInfo = submissionStatusMap.get(sub.id);
-                      const isianItems = sub.detailJawaban.filter(
-                        (d) => d.tipeSoal === TipeSoal.ISIAN_SINGKAT
-                      );
-                      const reviewed = isIsianReviewedByTeacher(sub);
-                      const isianPts = isianItems.reduce((a, b) => a + b.skorDiperoleh, 0);
-                      const isianMax = isianItems.reduce((a, b) => a + b.bobotMaksimal, 0);
+                    return (
+                      <tr key={sub.id} className="hover:bg-emerald-500/4 transition-colors align-top">
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-emerald-950 dark:text-emerald-50">
+                            {sub.namaSiswa}
+                          </div>
+                          <div className="text-xs text-emerald-800/75 dark:text-emerald-200/75 font-mono-tabular">
+                            {sub.kelas} · Absen {sub.noAbsen}
+                          </div>
+                          <div className="text-xs font-medium text-emerald-950 dark:text-emerald-100 mt-0.5">
+                            {sub.mataPelajaran}{" "}
+                            <span className="text-[11px] opacity-75">
+                              ({isRem ? "Remidial" : `#${sub.attemptNumber || 1}`})
+                            </span>
+                          </div>
+                          <div className="text-[11px] font-mono-tabular text-emerald-800/65 dark:text-emerald-200/65 mt-0.5">
+                            {isianItems.length} Isian · {isianPts}/{isianMax} poin
+                          </div>
+                        </td>
 
-                      return (
-                        <tr key={sub.id} className="hover:bg-emerald-500/5 transition-colors">
-                          <td className="py-3.5 px-4 align-top">
-                            <div className="font-semibold text-emerald-950 dark:text-emerald-50">
-                              {sub.namaSiswa}
-                            </div>
-                            <div className="text-xs text-emerald-800/70 dark:text-emerald-200/70 font-mono-tabular">
-                              {sub.kelas} · Absen {sub.noAbsen}
-                            </div>
-                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
-                              <span className="font-medium text-emerald-950 dark:text-emerald-100">
-                                {sub.mataPelajaran}
-                              </span>
-                              <span
-                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                  isRem
-                                    ? "bg-amber-500/15 text-amber-800 dark:text-amber-200"
-                                    : "bg-sky-500/15 text-sky-800 dark:text-sky-200"
-                                }`}
+                        <td className="py-3 px-4 max-w-md space-y-1.5">
+                          {isianItems.slice(0, 2).map((d, i) => {
+                            const q = allQuestionPool.find((item) => item.id === d.questionId);
+                            const kunci = q
+                              ? Array.isArray(q.kunciJawaban)
+                                ? q.kunciJawaban.join(" | ")
+                                : q.kunciJawaban
+                              : "-";
+                            const ansText = Array.isArray(d.jawabanSiswa)
+                              ? d.jawabanSiswa.join(", ")
+                              : d.jawabanSiswa;
+                            return (
+                              <div
+                                key={d.questionId}
+                                className="rounded-xl bg-white/60 dark:bg-emerald-950/40 border border-emerald-900/10 dark:border-white/10 px-3 py-1.5 text-xs"
                               >
-                                {isRem ? "Remidial 5 Soal" : `Ujian #${sub.attemptNumber || 1}`}
-                              </span>
-                            </div>
-                            <div className="text-[11px] text-emerald-800/60 dark:text-emerald-200/60 mt-0.5 font-mono-tabular">
-                              {isianItems.length} Soal Isian · Poin Isian: {isianPts}/{isianMax}
-                            </div>
-                          </td>
-
-                          <td className="py-3.5 px-4 max-w-md align-top">
-                            <div className="space-y-1.5">
-                              {isianItems.slice(0, 3).map((d, i) => {
-                                const q = allQuestionPool.find((item) => item.id === d.questionId);
-                                const kunci = q
-                                  ? Array.isArray(q.kunciJawaban)
-                                    ? q.kunciJawaban.join(" | ")
-                                    : q.kunciJawaban
-                                  : "-";
-                                const ansText = Array.isArray(d.jawabanSiswa)
-                                  ? d.jawabanSiswa.join(", ")
-                                  : d.jawabanSiswa;
-                                return (
-                                  <div
-                                    key={d.questionId}
-                                    className="rounded-lg bg-emerald-950/4 dark:bg-emerald-900/30 border border-emerald-500/15 px-2.5 py-1.5 text-xs"
-                                  >
-                                    <div className="flex items-center justify-between gap-2 text-[11px]">
-                                      <span className="font-bold font-mono-tabular text-emerald-800 dark:text-emerald-200">
-                                        Isian #{i + 1} ({d.kodeTP})
-                                      </span>
-                                      <span className="font-mono-tabular font-bold text-emerald-700 dark:text-emerald-300">
-                                        {d.skorDiperoleh}/{d.bobotMaksimal} Poin
-                                        {d.dinilaiOleh === "guru" ? " · Guru" : ""}
-                                      </span>
-                                    </div>
-                                    <div className="mt-0.5 text-emerald-950 dark:text-emerald-50 whitespace-pre-wrap break-words">
-                                      <span className="opacity-70">Jawab: </span>
-                                      <span className="font-medium">
-                                        {ansText?.trim() ? ansText : "(Kosong)"}
-                                      </span>
-                                    </div>
-                                    <div className="text-[11px] text-emerald-800/70 dark:text-emerald-200/70 truncate">
-                                      Kunci: {kunci}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                              {isianItems.length > 3 && (
-                                <div className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">
-                                  +{isianItems.length - 3} jawaban isian lainnya (klik Koreksi Isian)
+                                <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular">
+                                  <span className="font-bold text-emerald-800 dark:text-emerald-200">
+                                    Isian #{i + 1} · {d.kodeTP}
+                                  </span>
+                                  <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                                    {d.skorDiperoleh}/{d.bobotMaksimal}
+                                  </span>
                                 </div>
-                              )}
+                                <div className="text-emerald-950 dark:text-emerald-50 truncate">
+                                  Jawab: <strong>{ansText?.trim() ? ansText : "(Kosong)"}</strong>
+                                </div>
+                                <div className="text-[11px] text-emerald-800/65 dark:text-emerald-200/65 truncate">
+                                  Kunci: {kunci}
+                                </div>
+                              </div>
+                            );
+                          })}
+                          {isianItems.length > 2 && (
+                            <div className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                              +{isianItems.length - 2} isian lainnya
                             </div>
-                          </td>
+                          )}
+                        </td>
 
-                          <td className="py-3.5 px-4 text-right font-mono-tabular whitespace-nowrap align-top">
-                            <div className="text-lg font-extrabold text-emerald-700 dark:text-emerald-300">
-                              {remInfo?.nilaiFinal ?? sub.skorAkhir}
-                            </div>
-                            <div className="text-[11px] text-emerald-800/65 dark:text-emerald-200/65">
-                              KKM {sub.kktp}
-                            </div>
-                          </td>
+                        <td className="py-3 px-4 text-right font-mono-tabular whitespace-nowrap">
+                          <div className="text-lg font-extrabold text-emerald-700 dark:text-emerald-300">
+                            {remInfo?.nilaiFinal ?? sub.skorAkhir}
+                          </div>
+                          <div className="text-[11px] text-emerald-800/65 dark:text-emerald-200/65">
+                            KKM {sub.kktp}
+                          </div>
+                        </td>
 
-                          <td className="py-3.5 px-4 text-xs align-top space-y-1">
+                        <td className="py-3 px-4 space-y-1">
+                          <div className="text-xs font-semibold">
                             {reviewed ? (
-                              <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
-                                <UserCheck size={14} />
-                                Sudah Dikoreksi Guru
+                              <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300">
+                                <UserCheck size={13} />
+                                Sudah Dikoreksi
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 font-semibold text-sky-700 dark:text-sky-300">
+                              <span className="inline-flex items-center gap-1 text-sky-700 dark:text-sky-300">
                                 <PenLine size={13} />
-                                Otomatis Sistem (Siap Koreksi)
+                                Belum Dikoreksi
                               </span>
                             )}
-                            <div>{remInfo && renderStatusPill(remInfo.status, sub.kktp)}</div>
-                          </td>
+                          </div>
+                          {remInfo && renderStatusText(remInfo.status, sub.kktp)}
+                        </td>
 
-                          <td className="py-3.5 px-4 text-right align-top">
-                            <button
-                              type="button"
-                              onClick={() => openInspect(sub, "isian")}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold cursor-pointer"
-                            >
-                              <PenLine size={13} />
-                              <span>Koreksi Isian</span>
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                        <td className="py-3 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openInspect(sub, "isian")}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            <PenLine size={13} />
+                            <span>Koreksi Isian</span>
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        ))}
 
-      {/* VIEW 2: REMIDIAL (5 SOAL) & DAFTAR SISWA PERLU REMIDIAL */}
+      {/* VIEW 3: REMIDIAL (TERSEGMEN: PENGUMPULAN vs PERLU REMIDIAL) */}
       {subView === "remidial" && (
-        <div className="space-y-6">
-          <section className="space-y-3">
-            <div>
-              <h3 className="text-base font-bold text-emerald-950 dark:text-emerald-50">
-                Daftar Pengumpulan Asesmen Remidial (5 Soal)
-              </h3>
-              <p className="text-xs text-emerald-800/75 dark:text-emerald-200/75">
-                Klik &ldquo;Koreksi 5 Soal&rdquo; untuk memeriksa dan memberi nilai/catatan pada seluruh 5 jawaban remidial siswa. Siswa yang sudah melaksanakan remidial otomatis mendapatkan Nilai Final = KKM.
-              </p>
-            </div>
+        <div className="space-y-4">
+          <div className="inline-flex p-1 rounded-2xl bg-emerald-950/6 dark:bg-emerald-950/50 border border-emerald-600/15 gap-1">
+            <button
+              type="button"
+              onClick={() => setRemedialSection("pengumpulan")}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                remedialSection === "pengumpulan"
+                  ? "bg-amber-600 text-white"
+                  : "text-emerald-900/75 dark:text-emerald-100/75 hover:bg-emerald-500/10"
+              }`}
+            >
+              Pengumpulan Remidial ({remedialSubmissions.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setRemedialSection("perlu_remidial")}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                remedialSection === "perlu_remidial"
+                  ? "bg-amber-600 text-white"
+                  : "text-emerald-900/75 dark:text-emerald-100/75 hover:bg-emerald-500/10"
+              }`}
+            >
+              Siswa Belum KKM ({studentsNeedingRemedial.length})
+            </button>
+          </div>
 
-            {remedialSubmissions.length === 0 ? (
+          {remedialSection === "pengumpulan" ? (
+            remedialSubmissions.length === 0 ? (
               <div className="liquid-glass rounded-3xl p-8 text-center text-xs text-emerald-800/75 dark:text-emerald-200/75">
                 Belum ada siswa yang mengumpulkan asesmen remidial pada filter ini.
               </div>
@@ -1199,24 +1188,20 @@ export function SubmissionReviewTab({
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-sm">
                     <thead>
-                      <tr className="border-b border-emerald-500/15 text-xs text-emerald-800/75 dark:text-emerald-200/75">
+                      <tr className="border-b border-emerald-900/10 dark:border-white/10 text-[11px] uppercase tracking-wider text-emerald-800/70 dark:text-emerald-200/70 bg-emerald-500/4">
                         <th className="py-3 px-4 font-semibold">Siswa</th>
                         <th className="py-3 px-4 font-semibold">Mata Pelajaran</th>
-                        <th className="py-3 px-4 font-semibold text-right">
-                          Skor 5 Soal
-                        </th>
-                        <th className="py-3 px-4 font-semibold text-right">
-                          Nilai Final (KKM)
-                        </th>
-                        <th className="py-3 px-4 font-semibold">Status Koreksi Guru</th>
+                        <th className="py-3 px-4 font-semibold text-right">Skor Remidial</th>
+                        <th className="py-3 px-4 font-semibold text-right">Nilai Final (KKM)</th>
+                        <th className="py-3 px-4 font-semibold">Status Koreksi</th>
                         <th className="py-3 px-4 font-semibold text-right">Aksi</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-emerald-500/10">
+                    <tbody className="divide-y divide-emerald-900/8 dark:divide-white/8">
                       {remedialSubmissions.map((sub) => {
                         const remInfo = submissionStatusMap.get(sub.id);
                         return (
-                          <tr key={sub.id} className="hover:bg-emerald-500/5">
+                          <tr key={sub.id} className="hover:bg-emerald-500/4">
                             <td className="py-3 px-4">
                               <div className="font-semibold text-emerald-950 dark:text-emerald-50">
                                 {sub.namaSiswa}
@@ -1238,7 +1223,7 @@ export function SubmissionReviewTab({
                                 {remInfo?.skorAsli ?? sub.skorAsli ?? sub.skorAkhir}
                               </div>
                               <div className="text-[11px] text-emerald-800/65 dark:text-emerald-200/65">
-                                {sub.totalPoinDiperoleh}/{sub.totalPoinMaksimal} Poin
+                                {sub.totalPoinDiperoleh}/{sub.totalPoinMaksimal} poin
                               </div>
                             </td>
                             <td className="py-3 px-4 text-right font-mono-tabular">
@@ -1246,40 +1231,39 @@ export function SubmissionReviewTab({
                                 {remInfo?.nilaiFinal ?? sub.kktp}
                               </div>
                               <div className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
-                                Otomatis KKM {sub.kktp}
+                                KKM {sub.kktp}
                               </div>
                             </td>
                             <td className="py-3 px-4 text-xs">
                               {sub.sudahDitinjauGuru ? (
                                 <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
                                   <UserCheck size={14} />
-                                  Sudah Dikoreksi Guru
+                                  Sudah Dikoreksi
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-300">
                                   <AlertCircle size={14} />
-                                  Menunggu Koreksi Guru
+                                  Menunggu Koreksi
                                 </span>
                               )}
                             </td>
-                            <td className="py-3 px-4 text-right">
-                              <div className="inline-flex items-center gap-2">
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() => openInspect(sub)}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer"
                                 >
                                   <Eye size={13} />
-                                  <span>Koreksi 5 Soal</span>
+                                  <span>Koreksi</span>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => requestDeleteSubmission(sub)}
-                                  title="Hapus riwayat remidial (Nilai Final kembali ke nilai sebelum remidial)"
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-700 dark:text-red-300 text-xs font-semibold cursor-pointer"
+                                  title="Hapus riwayat remidial"
+                                  className="p-2 rounded-xl text-red-600 hover:bg-red-500/10 cursor-pointer"
                                 >
-                                  <Trash2 size={13} />
-                                  <span>Hapus Remidial</span>
+                                  <Trash2 size={14} />
                                 </button>
                               </div>
                             </td>
@@ -1290,98 +1274,71 @@ export function SubmissionReviewTab({
                   </table>
                 </div>
               </div>
-            )}
-          </section>
-
-          <section className="space-y-3">
-            <div>
-              <h3 className="text-base font-bold text-amber-950 dark:text-amber-100">
-                Siswa Belum Mencapai KKM (Status: Perlu Remidial)
-              </h3>
-              <p className="text-xs text-emerald-800/75 dark:text-emerald-200/75">
-                Daftar siswa yang nilai ujian utamanya di bawah KKM dan belum mengerjakan asesmen remidial, beserta TP yang perlu bimbingan.
-              </p>
+            )
+          ) : studentsNeedingRemedial.length === 0 ? (
+            <div className="liquid-glass rounded-3xl p-8 text-center text-xs text-emerald-700 dark:text-emerald-300 font-semibold">
+              Tidak ada siswa dengan status Perlu Remidial pada filter ini.
             </div>
-
-            {studentsNeedingRemedial.length === 0 ? (
-              <div className="liquid-glass rounded-3xl p-8 text-center text-xs text-emerald-700 dark:text-emerald-300 font-semibold">
-                Tidak ada siswa dengan status Perlu Remidial pada filter ini.
-              </div>
-            ) : (
-              <div className="liquid-glass rounded-3xl overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-sm">
-                    <thead>
-                      <tr className="border-b border-emerald-500/15 text-xs text-emerald-800/75 dark:text-emerald-200/75">
-                        <th className="py-3 px-4 font-semibold">Siswa</th>
-                        <th className="py-3 px-4 font-semibold">Mata Pelajaran</th>
-                        <th className="py-3 px-4 font-semibold text-right">
-                          Nilai Awal / KKM
-                        </th>
-                        <th className="py-3 px-4 font-semibold">TP Perlu Bimbingan</th>
-                        <th className="py-3 px-4 font-semibold">Status</th>
+          ) : (
+            <div className="liquid-glass rounded-3xl overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-emerald-900/10 dark:border-white/10 text-[11px] uppercase tracking-wider text-emerald-800/70 dark:text-emerald-200/70 bg-emerald-500/4">
+                      <th className="py-3 px-4 font-semibold">Siswa</th>
+                      <th className="py-3 px-4 font-semibold">Mata Pelajaran</th>
+                      <th className="py-3 px-4 font-semibold text-right">Nilai Awal / KKM</th>
+                      <th className="py-3 px-4 font-semibold">TP Perlu Bimbingan</th>
+                      <th className="py-3 px-4 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-emerald-900/8 dark:divide-white/8">
+                    {studentsNeedingRemedial.map((item) => (
+                      <tr key={item.key} className="hover:bg-emerald-500/4">
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-emerald-950 dark:text-emerald-50">
+                            {item.namaSiswa}
+                          </div>
+                          <div className="text-xs text-emerald-800/70 dark:text-emerald-200/70 font-mono-tabular">
+                            {item.kelas} · Absen {item.noAbsen}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 font-medium text-emerald-950 dark:text-emerald-50">
+                          {item.mataPelajaran}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono-tabular">
+                          <span className="font-bold text-amber-700 dark:text-amber-300">
+                            {item.nilaiAwal ?? "-"}
+                          </span>
+                          <span className="text-xs text-emerald-800/65 dark:text-emerald-200/65">
+                            {" "}
+                            / {item.kktp}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-xs font-mono-tabular text-amber-800 dark:text-amber-200">
+                          {item.tpBelumTercapai.length === 0
+                            ? "-"
+                            : item.tpBelumTercapai
+                                .map((tp) => `${tp.kodeTP} (${tp.persentase}%)`)
+                                .join(", ")}
+                        </td>
+                        <td className="py-3 px-4">
+                          {renderStatusText(item.statusRemidial, item.kktp)}
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody className="divide-y divide-emerald-500/10">
-                      {studentsNeedingRemedial.map((item) => (
-                        <tr key={item.key} className="hover:bg-emerald-500/5">
-                          <td className="py-3 px-4">
-                            <div className="font-semibold text-emerald-950 dark:text-emerald-50">
-                              {item.namaSiswa}
-                            </div>
-                            <div className="text-xs text-emerald-800/70 dark:text-emerald-200/70 font-mono-tabular">
-                              {item.kelas} · Absen {item.noAbsen}
-                            </div>
-                          </td>
-                          <td className="py-3 px-4 font-medium text-emerald-950 dark:text-emerald-50">
-                            {item.mataPelajaran}
-                          </td>
-                          <td className="py-3 px-4 text-right font-mono-tabular">
-                            <span className="font-bold text-amber-700 dark:text-amber-300">
-                              {item.nilaiAwal ?? "-"}
-                            </span>
-                            <span className="text-xs text-emerald-800/65 dark:text-emerald-200/65">
-                              {" "}
-                              / KKM {item.kktp}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4 text-xs">
-                            {item.tpBelumTercapai.length === 0 ? (
-                              <span className="text-emerald-800/60 dark:text-emerald-200/60">
-                                -
-                              </span>
-                            ) : (
-                              <div className="flex flex-wrap gap-1">
-                                {item.tpBelumTercapai.map((tp) => (
-                                  <span
-                                    key={tp.kodeTP}
-                                    title={tp.deskripsiTP}
-                                    className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-900 dark:text-amber-200 font-mono-tabular font-semibold"
-                                  >
-                                    {tp.kodeTP} ({tp.persentase}%)
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-3 px-4">
-                            {renderStatusPill(item.statusRemidial, item.kktp)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            )}
-          </section>
+            </div>
+          )}
         </div>
       )}
 
-      {/* VIEW 3: REKAP NILAI FINAL PER SISWA & MAPEL */}
+      {/* VIEW 4: REKAP NILAI FINAL */}
       {subView === "rekap_final" &&
         (filteredFinalSummaries.length === 0 ? (
-          <div className="liquid-glass rounded-3xl p-10 text-center space-y-2">
+          <div className="liquid-glass rounded-3xl p-10 text-center">
             <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-50">
               Belum ada data Rekap Nilai Final pada filter ini.
             </p>
@@ -1391,134 +1348,65 @@ export function SubmissionReviewTab({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
-                  <tr className="border-b border-emerald-500/15 text-xs text-emerald-800/75 dark:text-emerald-200/75">
-                    <th className="py-3.5 px-4 font-semibold">Siswa</th>
-                    <th className="py-3.5 px-4 font-semibold">Mata Pelajaran</th>
-                    <th className="py-3.5 px-4 font-semibold text-right">Nilai Awal</th>
-                    <th className="py-3.5 px-4 font-semibold text-right">
-                      Skor Remidial
-                    </th>
-                    <th className="py-3.5 px-4 font-semibold text-right">
-                      Nilai Final
-                    </th>
-                    <th className="py-3.5 px-4 font-semibold">
-                      TP Tuntas &amp; Perlu Bimbingan
-                    </th>
-                    <th className="py-3.5 px-4 font-semibold">Status Remidial</th>
-                    <th className="py-3.5 px-4 font-semibold text-right">Detail</th>
+                  <tr className="border-b border-emerald-900/10 dark:border-white/10 text-[11px] uppercase tracking-wider text-emerald-800/70 dark:text-emerald-200/70 bg-emerald-500/4">
+                    <th className="py-3 px-4 font-semibold">Siswa &amp; Mapel</th>
+                    <th className="py-3 px-3 font-semibold text-right">Awal</th>
+                    <th className="py-3 px-3 font-semibold text-right">Remidial</th>
+                    <th className="py-3 px-3 font-semibold text-right">Final</th>
+                    <th className="py-3 px-4 font-semibold">Capaian TP</th>
+                    <th className="py-3 px-4 font-semibold">Status</th>
+                    <th className="py-3 px-4 font-semibold text-right">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-emerald-500/10">
+                <tbody className="divide-y divide-emerald-900/8 dark:divide-white/8">
                   {filteredFinalSummaries.map((item) => {
                     const targetInspectSub =
                       item.latestRemedialSubmission || item.bestMainSubmission;
                     return (
-                      <tr key={item.key} className="hover:bg-emerald-500/5">
-                        <td className="py-3.5 px-4">
+                      <tr key={item.key} className="hover:bg-emerald-500/4">
+                        <td className="py-3 px-4">
                           <div className="font-semibold text-emerald-950 dark:text-emerald-50">
                             {item.namaSiswa}
                           </div>
-                          <div className="text-xs text-emerald-800/70 dark:text-emerald-200/70 font-mono-tabular">
-                            {item.kelas} · Absen {item.noAbsen}
+                          <div className="text-xs text-emerald-800/75 dark:text-emerald-200/75">
+                            <span className="font-mono-tabular">{item.kelas} · #{item.noAbsen}</span>
+                            {" · "}
+                            <span>{item.mataPelajaran}</span>
+                            <span className="font-mono-tabular opacity-75"> (KKM {item.kktp})</span>
                           </div>
                         </td>
-                        <td className="py-3.5 px-4">
-                          <div className="font-medium text-emerald-950 dark:text-emerald-50">
-                            {item.mataPelajaran}
-                          </div>
-                          <div className="text-[11px] text-emerald-800/65 dark:text-emerald-200/65 font-mono-tabular">
-                            KKM {item.kktp}
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4 text-right font-mono-tabular text-emerald-900 dark:text-emerald-100">
+                        <td className="py-3 px-3 text-right font-mono-tabular text-emerald-900 dark:text-emerald-100">
                           {item.nilaiAwal ?? "-"}
                         </td>
-                        <td className="py-3.5 px-4 text-right font-mono-tabular">
+                        <td className="py-3 px-3 text-right font-mono-tabular">
                           {item.skorRemidialAsli !== null ? (
-                            <div>
-                              <span className="font-semibold text-emerald-950 dark:text-emerald-50">
-                                {item.skorRemidialAsli}
-                              </span>
-                              <div className="text-[10px] text-emerald-800/65 dark:text-emerald-200/65">
-                                {item.remedialReviewedByTeacher
-                                  ? "Dikoreksi"
-                                  : "Perlu Koreksi"}
-                              </div>
-                            </div>
+                            <span className="font-semibold text-emerald-950 dark:text-emerald-50">
+                              {item.skorRemidialAsli}
+                            </span>
                           ) : (
                             <span className="text-emerald-800/45 dark:text-emerald-200/45">
                               -
                             </span>
                           )}
                         </td>
-                        <td className="py-3.5 px-4 text-right font-mono-tabular">
+                        <td className="py-3 px-3 text-right font-mono-tabular">
                           <div className="text-lg font-extrabold text-emerald-700 dark:text-emerald-300">
                             {item.nilaiFinal}
                           </div>
-                          {item.statusRemidial === "sudah_remidial" && (
-                            <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                              Otomatis KKM
-                            </div>
-                          )}
                         </td>
-                        <td className="py-3.5 px-4 max-w-xs">
-                          <div className="space-y-1 text-[11px]">
-                            <div className="flex flex-wrap items-center gap-1">
-                              <span className="font-bold text-emerald-700 dark:text-emerald-300">
-                                Tuntas:
-                              </span>
-                              {item.tpTercapai.length === 0 ? (
-                                <span className="opacity-60">-</span>
-                              ) : (
-                                item.tpTercapai.slice(0, 3).map((t) => (
-                                  <span
-                                    key={t.kodeTP}
-                                    title={t.deskripsiTP}
-                                    className="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-800 dark:text-emerald-200 font-mono-tabular font-semibold"
-                                  >
-                                    {t.kodeTP}
-                                  </span>
-                                ))
-                              )}
-                              {item.tpTercapai.length > 3 && (
-                                <span>+{item.tpTercapai.length - 3}</span>
-                              )}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1">
-                              <span className="font-bold text-amber-700 dark:text-amber-300">
-                                Bimbingan:
-                              </span>
-                              {item.tpBelumTercapai.length === 0 ? (
-                                <span className="text-emerald-700 dark:text-emerald-300">
-                                  Tidak ada
-                                </span>
-                              ) : (
-                                item.tpBelumTercapai.slice(0, 3).map((t) => (
-                                  <span
-                                    key={t.kodeTP}
-                                    title={t.deskripsiTP}
-                                    className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-900 dark:text-amber-200 font-mono-tabular font-semibold"
-                                  >
-                                    {t.kodeTP}
-                                  </span>
-                                ))
-                              )}
-                              {item.tpBelumTercapai.length > 3 && (
-                                <span>+{item.tpBelumTercapai.length - 3}</span>
-                              )}
-                            </div>
-                          </div>
+                        <td className="py-3 px-4">
+                          {renderCompactTpSummary(item.tpTercapai, item.tpBelumTercapai)}
                         </td>
-                        <td className="py-3.5 px-4">
-                          {renderStatusPill(item.statusRemidial, item.kktp)}
+                        <td className="py-3 px-4">
+                          {renderStatusText(item.statusRemidial, item.kktp)}
                         </td>
-                        <td className="py-3.5 px-4 text-right">
-                          <div className="inline-flex items-center gap-2">
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
                             {targetInspectSub && (
                               <button
                                 type="button"
                                 onClick={() => openInspect(targetInspectSub)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
                               >
                                 <Eye size={13} />
                                 <span>
@@ -1530,11 +1418,10 @@ export function SubmissionReviewTab({
                               <button
                                 type="button"
                                 onClick={() => requestDeleteRemedialForSummary(item)}
-                                title="Hapus riwayat remidial (Nilai Final kembali ke nilai awal)"
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-700 dark:text-red-300 text-xs font-semibold cursor-pointer"
+                                title="Hapus riwayat remidial"
+                                className="p-2 rounded-xl text-red-600 hover:bg-red-500/10 cursor-pointer"
                               >
-                                <Trash2 size={13} />
-                                <span>Hapus Remidial</span>
+                                <Trash2 size={14} />
                               </button>
                             )}
                           </div>
@@ -1548,7 +1435,7 @@ export function SubmissionReviewTab({
           </div>
         ))}
 
-      {/* Modal Inspect & Grade (Uraian & Semua 5 Soal Remidial) */}
+      {/* Modal Inspect & Grade */}
       {activeSub && (
         <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="liquid-glass-strong rounded-3xl max-w-3xl w-full p-6 my-8 space-y-5 max-h-[90vh] overflow-y-auto">
@@ -1572,7 +1459,7 @@ export function SubmissionReviewTab({
                     <div>
                       <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                         {isRemReview
-                          ? "Koreksi 5 Soal Asesmen Remidial"
+                          ? "Koreksi Asesmen Remidial"
                           : "Koreksi Jawaban & Analisis TP"}
                       </div>
                       <h3 className="text-lg font-bold text-emerald-950 dark:text-emerald-50">
@@ -1580,7 +1467,7 @@ export function SubmissionReviewTab({
                         {activeSub.mataPelajaran}{" "}
                         {isRemReview
                           ? "(Remidial)"
-                          : `(Percobaan ke-${activeSub.attemptNumber || 1})`}
+                          : `(Percobaan #${activeSub.attemptNumber || 1})`}
                       </h3>
                     </div>
                     <button
@@ -1592,28 +1479,25 @@ export function SubmissionReviewTab({
                     </button>
                   </div>
 
-                  {/* Ringkasan Nilai Final, Status Remidial & TP Tuntas / Perlu Bimbingan */}
+                  {/* Ringkasan Nilai Final & TP */}
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 p-3.5 space-y-1">
+                    <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/25 p-3.5 space-y-1">
                       <div className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200">
-                        Nilai Final &amp; Status Remidial
+                        Nilai Final
                       </div>
                       <div className="text-2xl font-extrabold font-mono-tabular text-emerald-700 dark:text-emerald-300">
                         {isRemReview ? activeSub.kktp : remInfo?.nilaiFinal ?? rawDraftScore}
                         <span className="text-xs font-normal opacity-75"> / 100</span>
                       </div>
-                      <div>
-                        {remInfo && renderStatusPill(remInfo.status, activeSub.kktp)}
-                      </div>
+                      <div>{remInfo && renderStatusText(remInfo.status, activeSub.kktp)}</div>
                       {isRemReview && (
-                        <div className="text-[11px] text-emerald-800/80 dark:text-emerald-200/80 pt-0.5">
-                          Skor 5 Soal: {rawDraftScore}/100 · Nilai Final otomatis KKM{" "}
-                          {activeSub.kktp}.
+                        <div className="text-[11px] text-emerald-800/80 dark:text-emerald-200/80">
+                          Skor soal: {rawDraftScore}/100 · KKM {activeSub.kktp}
                         </div>
                       )}
                     </div>
 
-                    <div className="rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-500/20 p-3.5 space-y-1.5">
+                    <div className="rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-500/20 p-3.5 space-y-1.5">
                       <div className="text-[11px] font-bold text-emerald-800 dark:text-emerald-200">
                         TP Tuntas ({tpOk.length})
                       </div>
@@ -1637,7 +1521,7 @@ export function SubmissionReviewTab({
                       )}
                     </div>
 
-                    <div className="rounded-xl bg-amber-50/85 dark:bg-amber-950/25 border border-amber-500/25 p-3.5 space-y-1.5">
+                    <div className="rounded-2xl bg-amber-50/85 dark:bg-amber-950/25 border border-amber-500/25 p-3.5 space-y-1.5">
                       <div className="text-[11px] font-bold text-amber-900 dark:text-amber-200">
                         TP Perlu Bimbingan ({tpBad.length})
                       </div>
@@ -1664,30 +1548,25 @@ export function SubmissionReviewTab({
 
                   {(activeSub.autoSubmitPelanggaran ||
                     (activeSub.jumlahPelanggaran || 0) > 0) && (
-                    <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-4 space-y-2.5">
+                    <div className="rounded-2xl bg-red-500/10 border border-red-500/30 p-4 space-y-2">
                       <div className="flex items-center justify-between gap-2 text-xs font-bold text-red-700 dark:text-red-300">
                         <span className="inline-flex items-center gap-1.5">
                           <ShieldAlert size={15} />
                           {activeSub.autoSubmitPelanggaran
-                            ? "Catatan Anti-Cheat: Ujian Terkunci & Auto-Submit pada Pelanggaran ke-3"
-                            : "Catatan Pelanggaran Fokus/Tab Selama Ujian"}
+                            ? "Ujian Auto-Submit pada Pelanggaran ke-3"
+                            : "Catatan Pelanggaran Fokus/Tab"}
                         </span>
                         <span className="font-mono-tabular">
-                          {activeSub.jumlahPelanggaran || 0}/3 Pelanggaran
+                          {activeSub.jumlahPelanggaran || 0}/3
                         </span>
                       </div>
                       {activeSub.riwayatPelanggaran &&
                         activeSub.riwayatPelanggaran.length > 0 && (
                           <ul className="space-y-1 text-xs text-red-900 dark:text-red-100">
                             {activeSub.riwayatPelanggaran.map((log, idx) => (
-                              <li
-                                key={idx}
-                                className="flex items-center justify-between gap-2"
-                              >
+                              <li key={idx} className="flex items-center justify-between gap-2">
                                 <span>
-                                  <strong className="font-mono-tabular">
-                                    #{log.pelanggaranKe}
-                                  </strong>{" "}
+                                  <strong className="font-mono-tabular">#{log.pelanggaranKe}</strong>{" "}
                                   · {log.alasan}
                                 </span>
                                 <span className="font-mono-tabular text-[11px] opacity-75">
@@ -1701,11 +1580,9 @@ export function SubmissionReviewTab({
                   )}
 
                   {draftDetails.some((d) => d.tipeSoal === TipeSoal.URAIAN) && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 p-3.5">
                       <div className="text-xs text-emerald-900 dark:text-emerald-100">
-                        {isRemReview
-                          ? "Pada asesmen remidial, Anda dapat mengoreksi seluruh 5 soal (termasuk soal objektif & uraian) maupun menjalankan ulang AI Auto-Grading untuk uraian."
-                          : "Anda dapat menjalankan ulang AI Auto-Grading atau mengubah skor uraian secara manual di bawah ini."}
+                        Jalankan ulang AI Auto-Grading untuk memperbarui skor uraian secara otomatis.
                       </div>
                       <button
                         type="button"
@@ -1718,9 +1595,7 @@ export function SubmissionReviewTab({
                         ) : (
                           <Sparkles size={14} />
                         )}
-                        <span>
-                          {regradingAI ? "Menilai..." : "Nilai Ulang dengan AI"}
-                        </span>
+                        <span>{regradingAI ? "Menilai..." : "Nilai Ulang AI"}</span>
                       </button>
                     </div>
                   )}
@@ -1741,49 +1616,44 @@ export function SubmissionReviewTab({
                       ).length;
                       if (isianCount === 0 && uraianCount === 0) return null;
                       return (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-950/5 dark:bg-emerald-950/45 border border-emerald-500/15 px-3.5 py-2.5">
-                          <span className="text-xs font-semibold text-emerald-900 dark:text-emerald-100">
-                            Filter Soal di Modal Koreksi:
-                          </span>
-                          <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="inline-flex flex-wrap p-1 rounded-2xl bg-emerald-950/6 dark:bg-emerald-950/45 border border-emerald-500/15 gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setModalTypeFilter("all")}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                              modalTypeFilter === "all"
+                                ? "bg-emerald-600 text-white"
+                                : "text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/10"
+                            }`}
+                          >
+                            Semua ({draftDetails.length})
+                          </button>
+                          {isianCount > 0 && (
                             <button
                               type="button"
-                              onClick={() => setModalTypeFilter("all")}
-                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
-                                modalTypeFilter === "all"
-                                  ? "bg-emerald-600 text-white"
-                                  : "bg-white/70 dark:bg-emerald-900/40 text-emerald-900 dark:text-emerald-100"
+                              onClick={() => setModalTypeFilter("isian")}
+                              className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                                modalTypeFilter === "isian"
+                                  ? "bg-sky-600 text-white"
+                                  : "text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/10"
                               }`}
                             >
-                              Semua Soal ({draftDetails.length})
+                              Isian ({isianCount})
                             </button>
-                            {isianCount > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => setModalTypeFilter("isian")}
-                                className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
-                                  modalTypeFilter === "isian"
-                                    ? "bg-sky-600 text-white"
-                                    : "bg-white/70 dark:bg-emerald-900/40 text-emerald-900 dark:text-emerald-100"
-                                }`}
-                              >
-                                Jawaban Isian ({isianCount})
-                              </button>
-                            )}
-                            {uraianCount > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => setModalTypeFilter("uraian")}
-                                className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
-                                  modalTypeFilter === "uraian"
-                                    ? "bg-emerald-600 text-white"
-                                    : "bg-white/70 dark:bg-emerald-900/40 text-emerald-900 dark:text-emerald-100"
-                                }`}
-                              >
-                                Soal Uraian ({uraianCount})
-                              </button>
-                            )}
-                          </div>
+                          )}
+                          {uraianCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setModalTypeFilter("uraian")}
+                              className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                                modalTypeFilter === "uraian"
+                                  ? "bg-emerald-600 text-white"
+                                  : "text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/10"
+                              }`}
+                            >
+                              Uraian ({uraianCount})
+                            </button>
+                          )}
                         </div>
                       );
                     })()}
@@ -1807,32 +1677,40 @@ export function SubmissionReviewTab({
                       return (
                         <div
                           key={d.questionId}
-                          className="rounded-xl bg-white/70 dark:bg-emerald-950/45 border border-emerald-600/15 p-4 space-y-2.5"
+                          className="rounded-2xl bg-white/70 dark:bg-emerald-950/45 border border-emerald-600/15 p-4 space-y-2.5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                             <span className="font-bold text-emerald-800 dark:text-emerald-200">
-                              Soal #{idx + 1} · {d.kodeTP} ·{" "}
-                              {getTipeSoalLabel(d.tipeSoal)}
+                              Soal #{idx + 1} · {d.kodeTP} · {getTipeSoalLabel(d.tipeSoal)}
                             </span>
                             <div className="flex items-center gap-2">
                               {d.dinilaiOleh === "guru" && (
-                                <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
-                                  Dikoreksi Guru
+                                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                                  Dikoreksi Guru ·
                                 </span>
                               )}
                               <span className="font-mono-tabular font-bold text-emerald-700 dark:text-emerald-300">
-                                Skor: {d.skorDiperoleh} / {d.bobotMaksimal}
+                                {d.skorDiperoleh} / {d.bobotMaksimal}
                               </span>
                             </div>
                           </div>
 
                           {q && (
-                            <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-50 leading-relaxed whitespace-pre-wrap break-words">
-                              {q.pertanyaan}
-                            </p>
+                            <div className="space-y-2">
+                              <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-50 leading-relaxed whitespace-pre-wrap break-words">
+                                {q.pertanyaan}
+                              </p>
+                              {q.gambarUrl && (
+                                <img
+                                  src={q.gambarUrl}
+                                  alt={q.gambarAlt || `Ilustrasi soal ${idx + 1}`}
+                                  className="max-h-48 max-w-full rounded-xl border border-emerald-900/10 dark:border-white/10 bg-white/85 dark:bg-emerald-950/50 object-contain p-1"
+                                />
+                              )}
+                            </div>
                           )}
 
-                          <div className="text-xs text-emerald-900 dark:text-emerald-100 bg-emerald-950/5 dark:bg-emerald-900/35 rounded-lg p-3">
+                          <div className="text-xs text-emerald-900 dark:text-emerald-100 bg-emerald-950/5 dark:bg-emerald-900/35 rounded-xl p-3">
                             <span className="font-semibold block mb-1">Jawaban Siswa:</span>
                             <div className="leading-relaxed whitespace-pre-wrap break-words">
                               {Array.isArray(d.jawabanSiswa)
@@ -1859,14 +1737,12 @@ export function SubmissionReviewTab({
                                   <span className="font-semibold">
                                     {isEssay ? "Rubrik: " : "Pembahasan: "}
                                   </span>
-                                  <span className="whitespace-pre-wrap break-words">
-                                    {q.rubrik}
-                                  </span>
+                                  <span className="whitespace-pre-wrap break-words">{q.rubrik}</span>
                                 </div>
                               )}
 
                               {d.catatanAI && (
-                                <div className="text-xs text-emerald-900 dark:text-emerald-100 bg-emerald-500/10 rounded-lg p-3 leading-relaxed">
+                                <div className="text-xs text-emerald-900 dark:text-emerald-100 bg-emerald-500/10 rounded-xl p-3 leading-relaxed">
                                   <span className="font-semibold">
                                     Analisis AI ({d.statusKualitas || "Dinilai"}):{" "}
                                   </span>
@@ -1920,44 +1796,41 @@ export function SubmissionReviewTab({
                               </div>
 
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
-                                  <div>
-                                    <label className="block text-xs font-semibold text-emerald-900 dark:text-emerald-100 mb-1">
-                                      Revisi Skor (Maks {d.bobotMaksimal})
-                                    </label>
-                                    <input
-                                      type="number"
-                                      min={0}
-                                      max={d.bobotMaksimal}
-                                      step={0.5}
-                                      value={d.skorDiperoleh}
-                                      onChange={(e) =>
-                                        handleScoreChange(
-                                          d.questionId,
-                                          Number(e.target.value) || 0,
-                                          d.bobotMaksimal
-                                        )
-                                      }
-                                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm font-mono-tabular font-bold text-emerald-950 dark:text-emerald-50"
-                                    />
-                                  </div>
+                                <div>
+                                  <label className="block text-xs font-semibold text-emerald-900 dark:text-emerald-100 mb-1">
+                                    Revisi Skor (Maks {d.bobotMaksimal})
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={d.bobotMaksimal}
+                                    step={0.5}
+                                    value={d.skorDiperoleh}
+                                    onChange={(e) =>
+                                      handleScoreChange(
+                                        d.questionId,
+                                        Number(e.target.value) || 0,
+                                        d.bobotMaksimal
+                                      )
+                                    }
+                                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm font-mono-tabular font-bold text-emerald-950 dark:text-emerald-50"
+                                  />
+                                </div>
 
-                                  <div className="sm:col-span-2">
-                                    <label className="block text-xs font-semibold text-emerald-900 dark:text-emerald-100 mb-1">
-                                      Catatan Guru (Opsional)
-                                    </label>
-                                    <textarea
-                                      rows={2}
-                                      value={d.catatanGuru || ""}
-                                      onChange={(e) =>
-                                        handleTeacherNoteChange(
-                                          d.questionId,
-                                          e.target.value
-                                        )
-                                      }
-                                      placeholder="Tambahkan catatan umpan balik untuk siswa..."
-                                      className="w-full px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm leading-relaxed whitespace-pre-wrap text-emerald-950 dark:text-emerald-50"
-                                    />
-                                  </div>
+                                <div className="sm:col-span-2">
+                                  <label className="block text-xs font-semibold text-emerald-900 dark:text-emerald-100 mb-1">
+                                    Catatan Guru (Opsional)
+                                  </label>
+                                  <textarea
+                                    rows={2}
+                                    value={d.catatanGuru || ""}
+                                    onChange={(e) =>
+                                      handleTeacherNoteChange(d.questionId, e.target.value)
+                                    }
+                                    placeholder="Tambahkan catatan umpan balik untuk siswa..."
+                                    className="w-full px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm leading-relaxed whitespace-pre-wrap text-emerald-950 dark:text-emerald-50"
+                                  />
+                                </div>
                               </div>
                             </div>
                           )}
@@ -1969,7 +1842,7 @@ export function SubmissionReviewTab({
                   <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-emerald-500/15">
                     <div className="space-y-0.5 font-mono-tabular text-emerald-950 dark:text-emerald-50">
                       <div className="text-sm font-bold">
-                        {isRemReview ? "Skor 5 Soal Baru: " : "Total Skor Baru: "}
+                        {isRemReview ? "Skor Remidial Baru: " : "Total Skor Baru: "}
                         {rawDraftScore}/100
                       </div>
                       {isRemReview && (
@@ -1987,7 +1860,7 @@ export function SubmissionReviewTab({
                           className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-2xl bg-red-500/12 hover:bg-red-500/20 text-red-700 dark:text-red-300 text-xs sm:text-sm font-semibold cursor-pointer"
                         >
                           <Trash2 size={14} />
-                          <span>Hapus Riwayat Remidial</span>
+                          <span>Hapus Remidial</span>
                         </button>
                       )}
                       <button
@@ -2002,9 +1875,7 @@ export function SubmissionReviewTab({
                         onClick={handleSaveReview}
                         className="min-h-[44px] px-5 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
                       >
-                        {isRemReview
-                          ? "Simpan Koreksi Remidial"
-                          : "Simpan & Sahkan Nilai"}
+                        {isRemReview ? "Simpan Koreksi Remidial" : "Simpan & Sahkan Nilai"}
                       </button>
                     </div>
                   </div>
@@ -2015,7 +1886,7 @@ export function SubmissionReviewTab({
         </div>
       )}
 
-      {/* Modal Konfirmasi Hapus Riwayat Remidial / Pengumpulan */}
+      {/* Modal Konfirmasi Hapus */}
       {confirmDelete && (
         <div className="fixed inset-0 z-[60] bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="liquid-glass-strong rounded-3xl max-w-md w-full p-6 space-y-5">
@@ -2053,15 +1924,7 @@ export function SubmissionReviewTab({
                       ? `${confirmDelete.nilaiAwalBeforeRemedial}/100`
                       : "Belum Ada Nilai Utama"}
                   </strong>
-                  ) dan status remidialnya kembali menjadi{" "}
-                  <strong>
-                    {confirmDelete.nilaiAwalBeforeRemedial !== null &&
-                    confirmDelete.nilaiAwalBeforeRemedial !== undefined &&
-                    confirmDelete.nilaiAwalBeforeRemedial >= confirmDelete.kktp
-                      ? "Tuntas"
-                      : "Perlu Remidial"}
-                  </strong>
-                  .
+                  ).
                 </p>
               </div>
             ) : (
@@ -2088,7 +1951,7 @@ export function SubmissionReviewTab({
               >
                 <Trash2 size={14} />
                 <span>
-                  {confirmDelete.isRemedial ? "Ya, Hapus Riwayat Remidial" : "Ya, Hapus Data"}
+                  {confirmDelete.isRemedial ? "Ya, Hapus Remidial" : "Ya, Hapus Data"}
                 </span>
               </button>
             </div>

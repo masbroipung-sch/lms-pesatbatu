@@ -1,6 +1,25 @@
-import React, { useMemo, useState } from "react";
-import { AlertTriangle, Edit3, Plus, Search, Trash2, X } from "lucide-react";
-import { Question, SubjectConfig, TipeSoal } from "../../types/cbt";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  Check,
+  Edit3,
+  Image as ImageIcon,
+  Layers,
+  Plus,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
+import {
+  AppSettings,
+  Question,
+  QuestionPackageRule,
+  SubjectConfig,
+  TipeSoal,
+} from "../../types/cbt";
 import { getTipeSoalLabel } from "../../utils/grading";
 import {
   getQuestionClass,
@@ -10,6 +29,12 @@ import {
   STANDARD_CLASSES,
 } from "../../utils/classAccess";
 import { REMEDIAL_QUESTION_COUNT } from "../../utils/remedial";
+import {
+  ALL_QUESTION_TYPES,
+  compressQuestionImageFile,
+  makeQuestionPackageKey,
+  resolveQuestionPackageRule,
+} from "../../utils/questionPackage";
 
 export type QuestionBankTarget = "ujian" | "latihan" | "remidial";
 
@@ -18,6 +43,13 @@ interface QuestionBankTabProps {
   questions: Question[];
   practiceQuestions: Question[];
   remedialQuestions: Question[];
+  settings?: AppSettings;
+  onUpdatePackageRule?: (
+    mataPelajaran: string,
+    kelas: string,
+    mode: QuestionBankTarget,
+    rule: QuestionPackageRule | null
+  ) => void;
   onSaveQuestion: (question: Question, target: QuestionBankTarget) => void;
   onDeleteQuestion: (id: string, target: QuestionBankTarget) => void;
 }
@@ -31,17 +63,27 @@ const EMPTY_FORM = (defaultSubject: string, defaultKelas = "Kelas V"): Question 
   deskripsiTP: "",
   tingkatKesulitan: "Sedang",
   pertanyaan: "",
+  gambarUrl: "",
+  gambarAlt: "",
   opsiJawaban: ["Pilihan A", "Pilihan B", "Pilihan C", "Pilihan D"],
   kunciJawaban: "Pilihan A",
   rubrik: "",
   bobotSkor: 1,
 });
 
+const MODE_LABELS: Record<QuestionBankTarget, string> = {
+  ujian: "Ujian Utama",
+  latihan: "Tugas",
+  remidial: "Remidial",
+};
+
 export function QuestionBankTab({
   subjects,
   questions,
   practiceQuestions,
   remedialQuestions,
+  settings,
+  onUpdatePackageRule,
   onSaveQuestion,
   onDeleteQuestion,
 }: QuestionBankTabProps) {
@@ -52,6 +94,18 @@ export function QuestionBankTab({
   const [searchTerm, setSearchTerm] = useState("");
   const [editingQuestion, setEditingQuestion] = useState<Question | null>(null);
   const [formError, setFormError] = useState("");
+  const [imageUploadBusy, setImageUploadBusy] = useState(false);
+  const [imageError, setImageError] = useState("");
+  const imageFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Pengaturan Paket Soal (Jumlah & Bentuk Soal per Mapel/Kelas/Mode)
+  const [packageConfigOpen, setPackageConfigOpen] = useState(false);
+  const [configSubjectId, setConfigSubjectId] = useState<string>(subjects[0]?.id || "");
+  const [usePerTypeQuota, setUsePerTypeQuota] = useState(false);
+  const [draftShapes, setDraftShapes] = useState<TipeSoal[]>(ALL_QUESTION_TYPES);
+  const [draftTotalCount, setDraftTotalCount] = useState<string>("");
+  const [draftQuotas, setDraftQuotas] = useState<Partial<Record<TipeSoal, number>>>({});
+  const [ruleFeedback, setRuleFeedback] = useState("");
 
   const activeSourceList =
     bankMode === "ujian"
@@ -60,20 +114,131 @@ export function QuestionBankTab({
       ? practiceQuestions
       : remedialQuestions;
 
+  const selectedConfigSubject = useMemo(() => {
+    const direct = subjects.find((s) => s.id === configSubjectId);
+    if (direct) return direct;
+    if (filterSubject !== "ALL") {
+      const byFilter = subjects.find(
+        (s) =>
+          s.nama === filterSubject &&
+          (filterClass === "ALL" || isSameClass(getSubjectClass(s), filterClass))
+      );
+      if (byFilter) return byFilter;
+    }
+    return subjects[0];
+  }, [subjects, configSubjectId, filterSubject, filterClass]);
+
+  // Sinkronkan filter ke pilihan mapel konfigurasi saat user memilih filter spesifik
+  useEffect(() => {
+    if (filterSubject !== "ALL") {
+      const matched = subjects.find(
+        (s) =>
+          s.nama === filterSubject &&
+          (filterClass === "ALL" || isSameClass(getSubjectClass(s), filterClass))
+      );
+      if (matched) {
+        setConfigSubjectId(matched.id);
+      }
+    }
+  }, [filterSubject, filterClass, subjects]);
+
+  const selectedConfigKelas = selectedConfigSubject
+    ? getSubjectClass(selectedConfigSubject)
+    : "Kelas V";
+
+  const savedRuleForSelection = useMemo(() => {
+    if (!selectedConfigSubject) return undefined;
+    return resolveQuestionPackageRule(
+      settings,
+      selectedConfigSubject.nama,
+      selectedConfigKelas,
+      bankMode
+    );
+  }, [settings, selectedConfigSubject, selectedConfigKelas, bankMode]);
+
+  // Muat aturan tersimpan ke form draft setiap kali mapel/kelas/mode berubah
+  useEffect(() => {
+    const rule = savedRuleForSelection;
+    setDraftShapes(
+      rule?.bentukSoal && rule.bentukSoal.length > 0 ? rule.bentukSoal : ALL_QUESTION_TYPES
+    );
+    const hasQuota = Boolean(
+      rule?.kuotaPerBentuk &&
+        Object.values(rule.kuotaPerBentuk).some((n) => (n ?? 0) > 0)
+    );
+    setUsePerTypeQuota(hasQuota);
+    setDraftQuotas(rule?.kuotaPerBentuk ? { ...rule.kuotaPerBentuk } : {});
+    setDraftTotalCount(
+      rule?.jumlahSoal && rule.jumlahSoal > 0 ? String(rule.jumlahSoal) : ""
+    );
+    setRuleFeedback("");
+  }, [savedRuleForSelection, selectedConfigSubject?.id, bankMode]);
+
+  const bankStockStats = useMemo(() => {
+    const counts: Record<TipeSoal, number> = {
+      [TipeSoal.PG]: 0,
+      [TipeSoal.PG_KOMPLEKS]: 0,
+      [TipeSoal.ISIAN_SINGKAT]: 0,
+      [TipeSoal.URAIAN]: 0,
+    };
+    if (!selectedConfigSubject) {
+      return { total: 0, counts };
+    }
+    const items = activeSourceList.filter(
+      (q) =>
+        q.mataPelajaran === selectedConfigSubject.nama &&
+        isSameClass(getQuestionClass(q, subjects), selectedConfigKelas)
+    );
+    for (const q of items) {
+      counts[q.tipeSoal] = (counts[q.tipeSoal] || 0) + 1;
+    }
+    return { total: items.length, counts };
+  }, [activeSourceList, selectedConfigSubject, selectedConfigKelas, subjects]);
+
+  const configuredRuleSummaries = useMemo(() => {
+    const map = settings?.pengaturanPaketSoal;
+    if (!map) return [];
+    const list: Array<{
+      key: string;
+      subject: SubjectConfig;
+      mode: QuestionBankTarget;
+      rule: QuestionPackageRule;
+    }> = [];
+    for (const s of subjects) {
+      const sKelas = getSubjectClass(s);
+      for (const mode of ["ujian", "latihan", "remidial"] as QuestionBankTarget[]) {
+        const key = makeQuestionPackageKey(s.nama, sKelas, mode);
+        const rule = map[key];
+        if (rule) {
+          list.push({ key, subject: s, mode, rule });
+        }
+      }
+    }
+    return list;
+  }, [settings?.pengaturanPaketSoal, subjects]);
+
   const remedialCountMismatchSubjects = useMemo(() => {
     if (bankMode !== "remidial") return [];
     return subjects
       .map((s) => {
         const sClass = getSubjectClass(s);
+        const rule = resolveQuestionPackageRule(settings, s.nama, sClass, "remidial");
+        const targetCount =
+          rule?.kuotaPerBentuk &&
+          Object.values(rule.kuotaPerBentuk).some((n) => (n ?? 0) > 0)
+            ? Object.values(rule.kuotaPerBentuk).reduce((acc, n) => acc + (n || 0), 0)
+            : rule?.jumlahSoal && rule.jumlahSoal > 0
+            ? rule.jumlahSoal
+            : REMEDIAL_QUESTION_COUNT;
         const count = remedialQuestions.filter(
           (q) =>
             q.mataPelajaran === s.nama &&
             isSameClass(getQuestionClass(q, subjects), sClass)
         ).length;
-        return { subject: s, count };
+        return { subject: s, count, targetCount };
       })
-      .filter((item) => item.count !== REMEDIAL_QUESTION_COUNT);
-  }, [bankMode, subjects, remedialQuestions]);
+      .filter((item) => item.count < item.targetCount);
+  }, [bankMode, subjects, remedialQuestions, settings]);
 
   const filteredQuestions = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -98,6 +263,76 @@ export function QuestionBankTab({
     });
   }, [activeSourceList, filterSubject, filterClass, filterType, searchTerm, subjects]);
 
+  const handleToggleDraftShape = (tipe: TipeSoal) => {
+    setDraftShapes((prev) => {
+      if (prev.includes(tipe)) {
+        if (prev.length <= 1) return prev; // Minimal 1 bentuk soal aktif
+        return prev.filter((t) => t !== tipe);
+      }
+      return ALL_QUESTION_TYPES.filter((t) => prev.includes(t) || t === tipe);
+    });
+  };
+
+  const handleSavePackageRule = () => {
+    if (!selectedConfigSubject || !onUpdatePackageRule) return;
+    const isAllShapes = draftShapes.length === ALL_QUESTION_TYPES.length;
+    const rule: QuestionPackageRule = {};
+
+    if (!isAllShapes) {
+      rule.bentukSoal = draftShapes;
+    }
+
+    if (usePerTypeQuota) {
+      const cleanedQuotas: Partial<Record<TipeSoal, number>> = {};
+      let sum = 0;
+      for (const tipe of draftShapes) {
+        const val = Math.max(0, Math.round(Number(draftQuotas[tipe] || 0)));
+        if (val > 0) {
+          cleanedQuotas[tipe] = val;
+          sum += val;
+        }
+      }
+      if (sum > 0) {
+        rule.kuotaPerBentuk = cleanedQuotas;
+        rule.jumlahSoal = sum;
+      }
+    } else {
+      const parsedTotal = Math.max(0, Math.round(Number(draftTotalCount || 0)));
+      if (parsedTotal > 0) {
+        rule.jumlahSoal = parsedTotal;
+      }
+    }
+
+    const hasRuleData =
+      rule.jumlahSoal !== undefined ||
+      (rule.bentukSoal && rule.bentukSoal.length > 0) ||
+      rule.kuotaPerBentuk !== undefined;
+
+    onUpdatePackageRule(
+      selectedConfigSubject.nama,
+      selectedConfigKelas,
+      bankMode,
+      hasRuleData ? rule : null
+    );
+    setRuleFeedback(
+      hasRuleData
+        ? `Pengaturan ${MODE_LABELS[bankMode]} untuk ${selectedConfigSubject.nama} (${selectedConfigKelas}) disimpan.`
+        : `Pengaturan dikembalikan ke default.`
+    );
+  };
+
+  const handleResetPackageRule = () => {
+    if (!selectedConfigSubject || !onUpdatePackageRule) return;
+    onUpdatePackageRule(selectedConfigSubject.nama, selectedConfigKelas, bankMode, null);
+    setDraftShapes(ALL_QUESTION_TYPES);
+    setUsePerTypeQuota(false);
+    setDraftQuotas({});
+    setDraftTotalCount("");
+    setRuleFeedback(
+      `Pengaturan ${MODE_LABELS[bankMode]} ${selectedConfigSubject.nama} direset ke bawaan.`
+    );
+  };
+
   const openCreateModal = () => {
     const defaultSubj =
       filterSubject !== "ALL"
@@ -110,6 +345,7 @@ export function QuestionBankTab({
         : normalizeKelas(matchedSubj?.kelas);
     setEditingQuestion(EMPTY_FORM(defaultSubj, defaultKelas));
     setFormError("");
+    setImageError("");
   };
 
   const openEditModal = (q: Question) => {
@@ -117,6 +353,33 @@ export function QuestionBankTab({
     cloned.kelas = getQuestionClass(cloned, subjects);
     setEditingQuestion(cloned);
     setFormError("");
+    setImageError("");
+  };
+
+  const handleQuestionImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !editingQuestion) return;
+    setImageError("");
+    setImageUploadBusy(true);
+    try {
+      const compressedUrl = await compressQuestionImageFile(file);
+      setEditingQuestion((prev) =>
+        prev
+          ? {
+              ...prev,
+              gambarUrl: compressedUrl,
+              gambarAlt: prev.gambarAlt || file.name.replace(/\.[^.]+$/, ""),
+            }
+          : prev
+      );
+    } catch (err) {
+      setImageError(
+        err instanceof Error ? err.message : "Gagal memproses file gambar."
+      );
+    } finally {
+      setImageUploadBusy(false);
+    }
   };
 
   const handleTypeChange = (nextType: TipeSoal) => {
@@ -237,6 +500,9 @@ export function QuestionBankTab({
       normalizedKey = normalizeLineBreaks(String(editingQuestion.kunciJawaban || ""));
     }
 
+    const cleanImageUrl = (editingQuestion.gambarUrl || "").trim();
+    const cleanImageAlt = (editingQuestion.gambarAlt || "").trim();
+
     const finalQuestion: Question = {
       ...editingQuestion,
       kelas: normalizeKelas(editingQuestion.kelas),
@@ -246,6 +512,8 @@ export function QuestionBankTab({
           .toString(36)
           .slice(2, 6)}`,
       pertanyaan: normalizedPertanyaan,
+      ...(cleanImageUrl ? { gambarUrl: cleanImageUrl } : { gambarUrl: undefined }),
+      ...(cleanImageUrl && cleanImageAlt ? { gambarAlt: cleanImageAlt } : { gambarAlt: undefined }),
       opsiJawaban: normalizedOptions,
       kunciJawaban: normalizedKey,
       rubrik: normalizedRubrik,
@@ -255,32 +523,70 @@ export function QuestionBankTab({
     setEditingQuestion(null);
   };
 
+  const effectiveQuotaTotal = useMemo(() => {
+    if (usePerTypeQuota) {
+      return draftShapes.reduce(
+        (sum, t) => sum + Math.max(0, Math.round(Number(draftQuotas[t] || 0))),
+        0
+      );
+    }
+    return Math.max(0, Math.round(Number(draftTotalCount || 0)));
+  }, [usePerTypeQuota, draftShapes, draftQuotas, draftTotalCount]);
+
+  const availableInDraftShapes = useMemo(
+    () => draftShapes.reduce((sum, t) => sum + (bankStockStats.counts[t] || 0), 0),
+    [draftShapes, bankStockStats.counts]
+  );
+
   return (
     <div className="space-y-5">
+      {/* Header + Primary Actions */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-emerald-950 dark:text-emerald-50">
-            Bank Soal & Tujuan Pembelajaran (TP)
+            Bank Soal &amp; Tujuan Pembelajaran (TP)
           </h2>
           <p className="text-xs text-emerald-800/75 dark:text-emerald-200/75">
-            Kelola soal Ujian Resmi, Tugas (total nilai otomatis 100), dan Paket Remidial ({REMEDIAL_QUESTION_COUNT} soal per mata pelajaran).
+            Kelola butir soal bergambar, jumlah soal tampil, dan bentuk soal untuk Ujian Utama, Tugas, maupun Remidial.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
-        >
-          <Plus size={16} />
-          <span>
-            {bankMode === "ujian"
-              ? "Tambah Soal Ujian"
-              : bankMode === "latihan"
-              ? "Tambah Soal Tugas"
-              : "Tambah Soal Remidial"}
-          </span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onUpdatePackageRule && (
+            <button
+              type="button"
+              onClick={() => setPackageConfigOpen((v) => !v)}
+              className={`inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
+                packageConfigOpen
+                  ? "bg-emerald-950 text-white border-emerald-950 dark:bg-emerald-500 dark:text-emerald-950 dark:border-emerald-500"
+                  : "liquid-glass border-emerald-900/12 dark:border-white/15 text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/10"
+              }`}
+            >
+              <SlidersHorizontal size={15} />
+              <span>Atur Jumlah &amp; Bentuk Soal</span>
+              {configuredRuleSummaries.length > 0 && (
+                <span className="font-mono-tabular text-[11px] opacity-80">
+                  ({configuredRuleSummaries.length})
+                </span>
+              )}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold cursor-pointer"
+          >
+            <Plus size={16} />
+            <span>
+              {bankMode === "ujian"
+                ? "Tambah Soal Ujian"
+                : bankMode === "latihan"
+                ? "Tambah Soal Tugas"
+                : "Tambah Soal Remidial"}
+            </span>
+          </button>
+        </div>
       </div>
 
       {/* Mode Switcher: Ujian Resmi vs Tugas vs Remidial */}
@@ -320,25 +626,333 @@ export function QuestionBankTab({
         </button>
       </div>
 
-      {bankMode === "remidial" && (
-        <div className="rounded-3xl liquid-glass border-amber-500/35 bg-amber-50/75 dark:bg-amber-950/25 px-4 py-3.5 text-xs text-amber-950 dark:text-amber-100 space-y-1.5">
-          <div className="font-bold flex items-center gap-2">
-            <AlertTriangle size={15} className="text-amber-600 dark:text-amber-400 shrink-0" />
-            <span>
-              Paket Remidial Standar: {REMEDIAL_QUESTION_COUNT} Soal per Mata Pelajaran
-            </span>
+      {/* Clean & Modern Package Configurator Panel (Jumlah & Bentuk Soal) */}
+      {packageConfigOpen && onUpdatePackageRule && selectedConfigSubject && (
+        <section className="liquid-glass-strong rounded-3xl p-5 sm:p-6 space-y-5 border border-emerald-600/20">
+          <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-emerald-500/15">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-emerald-600/12 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                <Layers size={18} />
+              </div>
+              <div>
+                <h3 className="text-sm sm:text-base font-bold text-emerald-950 dark:text-emerald-50">
+                  Pengaturan Paket {MODE_LABELS[bankMode]}
+                </h3>
+                <p className="text-xs text-emerald-800/75 dark:text-emerald-200/75">
+                  Tentukan jumlah soal dan bentuk soal yang ditampilkan kepada siswa untuk tiap mata pelajaran.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setPackageConfigOpen(false)}
+              className="p-2 rounded-xl hover:bg-emerald-500/12 text-emerald-800 dark:text-emerald-200 cursor-pointer"
+              aria-label="Tutup pengaturan paket soal"
+            >
+              <X size={16} />
+            </button>
           </div>
-          <p className="text-amber-900/80 dark:text-amber-200/80 leading-relaxed">
-            Saat siswa mengerjakan Menu Remidial pada suatu mata pelajaran, sistem mengambil maksimal {REMEDIAL_QUESTION_COUNT} soal pertama dari daftar ini. Semua jawaban soal remidial dapat dikoreksi oleh guru di menu Nilai &amp; Koreksi.
-          </p>
-          {remedialCountMismatchSubjects.length > 0 && (
-            <div className="pt-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-              Catatan jumlah soal berbeda dari {REMEDIAL_QUESTION_COUNT}:{" "}
-              {remedialCountMismatchSubjects
-                .map((m) => `${m.subject.nama} (${getSubjectClass(m.subject)}: ${m.count} soal)`)
-                .join(", ")}
+
+          {/* Target Selector Row */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <div className="md:col-span-5">
+              <label className="block text-[11px] font-semibold text-emerald-900 dark:text-emerald-100 mb-1">
+                Mata Pelajaran &amp; Kelas
+              </label>
+              <select
+                value={selectedConfigSubject.id}
+                onChange={(e) => setConfigSubjectId(e.target.value)}
+                className="w-full min-h-[42px] px-3.5 py-2 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-xs sm:text-sm font-medium text-emerald-950 dark:text-emerald-50"
+              >
+                {subjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.nama} ({getSubjectClass(s)})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-4">
+              <label className="block text-[11px] font-semibold text-emerald-900 dark:text-emerald-100 mb-1">
+                Mode Paket Soal
+              </label>
+              <div className="grid grid-cols-3 p-1 rounded-2xl bg-emerald-950/6 dark:bg-emerald-950/50 border border-emerald-600/15 gap-1">
+                {(["ujian", "latihan", "remidial"] as QuestionBankTarget[]).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setBankMode(mode)}
+                    className={`min-h-[34px] px-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      bankMode === mode
+                        ? mode === "remidial"
+                          ? "bg-amber-600 text-white"
+                          : "bg-emerald-600 text-white"
+                        : "text-emerald-900/75 dark:text-emerald-100/75 hover:bg-emerald-500/10"
+                    }`}
+                  >
+                    {MODE_LABELS[mode]}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="md:col-span-3 text-xs font-mono-tabular text-emerald-800/80 dark:text-emerald-200/80 md:text-right pb-2">
+              Stok bank:{" "}
+              <strong className="text-emerald-950 dark:text-emerald-50">
+                {bankStockStats.total} soal
+              </strong>
+            </div>
+          </div>
+
+          {/* Bentuk Soal Selection */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-emerald-950 dark:text-emerald-50">
+                Bentuk Soal yang Diaktifkan
+              </span>
+              <span className="text-[11px] text-emerald-800/70 dark:text-emerald-200/70">
+                Minimal 1 bentuk soal harus aktif
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {ALL_QUESTION_TYPES.map((tipe) => {
+                const active = draftShapes.includes(tipe);
+                const stockCount = bankStockStats.counts[tipe] || 0;
+                return (
+                  <button
+                    key={tipe}
+                    type="button"
+                    onClick={() => handleToggleDraftShape(tipe)}
+                    className={`min-h-[54px] px-3.5 py-2.5 rounded-2xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                      active
+                        ? "bg-emerald-600/10 border-emerald-600/45 text-emerald-950 dark:text-emerald-50"
+                        : "bg-white/50 dark:bg-emerald-950/30 border-emerald-900/10 dark:border-white/10 text-emerald-900/55 dark:text-emerald-200/55"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold truncate">
+                        {getTipeSoalLabel(tipe)}
+                      </div>
+                      <div className="text-[11px] font-mono-tabular opacity-75">
+                        {stockCount} tersedia
+                      </div>
+                    </div>
+                    <span
+                      className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 ${
+                        active
+                          ? "bg-emerald-600 border-emerald-600 text-white"
+                          : "border-emerald-900/20 dark:border-white/20"
+                      }`}
+                    >
+                      {active && <Check size={12} />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Jumlah Soal Controls */}
+          <div className="space-y-3 rounded-2xl bg-white/60 dark:bg-emerald-950/35 border border-emerald-900/10 dark:border-white/10 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-emerald-950 dark:text-emerald-50">
+                Pengaturan Jumlah Soal Tampil
+              </span>
+              <div className="inline-flex p-1 rounded-xl bg-emerald-950/6 dark:bg-emerald-900/40 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setUsePerTypeQuota(false)}
+                  className={`px-3 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                    !usePerTypeQuota
+                      ? "bg-emerald-600 text-white"
+                      : "text-emerald-900/75 dark:text-emerald-100/75"
+                  }`}
+                >
+                  Total Proporsional
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUsePerTypeQuota(true)}
+                  className={`px-3 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                    usePerTypeQuota
+                      ? "bg-emerald-600 text-white"
+                      : "text-emerald-900/75 dark:text-emerald-100/75"
+                  }`}
+                >
+                  Kuota Per Bentuk
+                </button>
+              </div>
+            </div>
+
+            {!usePerTypeQuota ? (
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+                <div className="sm:col-span-4">
+                  <input
+                    type="number"
+                    min={0}
+                    max={200}
+                    value={draftTotalCount}
+                    onChange={(e) => setDraftTotalCount(e.target.value)}
+                    placeholder={
+                      bankMode === "remidial"
+                        ? `Default ${REMEDIAL_QUESTION_COUNT} soal`
+                        : "Kosong = Semua soal"
+                    }
+                    className="w-full min-h-[42px] px-3.5 py-2 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm font-mono-tabular font-bold text-emerald-950 dark:text-emerald-50"
+                  />
+                </div>
+                <p className="sm:col-span-8 text-xs text-emerald-800/75 dark:text-emerald-200/75 leading-relaxed">
+                  {Number(draftTotalCount || 0) > 0
+                    ? `Sistem akan memilih ${draftTotalCount} soal secara seimbang dari bentuk soal aktif (${availableInDraftShapes} soal tersedia).`
+                    : bankMode === "remidial"
+                    ? `Kosongkan atau isi 0 untuk memakai standar Remidial (${REMEDIAL_QUESTION_COUNT} soal).`
+                    : `Kosongkan atau isi 0 untuk menampilkan seluruh ${availableInDraftShapes} soal yang sesuai bentuk terpilih.`}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {draftShapes.map((tipe) => {
+                    const avail = bankStockStats.counts[tipe] || 0;
+                    const quotaVal = draftQuotas[tipe] ?? "";
+                    const over = Number(quotaVal || 0) > avail;
+                    return (
+                      <div key={tipe} className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-emerald-900 dark:text-emerald-100 truncate">
+                          {getTipeSoalLabel(tipe)}{" "}
+                          <span className="font-mono-tabular opacity-65">({avail})</span>
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={200}
+                          value={quotaVal}
+                          onChange={(e) =>
+                            setDraftQuotas((prev) => ({
+                              ...prev,
+                              [tipe]: e.target.value === "" ? undefined : Math.max(0, Number(e.target.value) || 0),
+                            }))
+                          }
+                          placeholder="0"
+                          className={`w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-[#f4f9f6] dark:bg-[#0d221c] border text-sm font-mono-tabular font-bold text-emerald-950 dark:text-emerald-50 ${
+                            over
+                              ? "border-amber-500/70"
+                              : "border-emerald-900/12 dark:border-white/12"
+                          }`}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="text-xs font-mono-tabular text-emerald-800/80 dark:text-emerald-200/80">
+                  Total paket terhitung:{" "}
+                  <strong className="text-emerald-950 dark:text-emerald-50">
+                    {effectiveQuotaTotal} soal
+                  </strong>
+                </div>
+              </div>
+            )}
+
+            {effectiveQuotaTotal > availableInDraftShapes && (
+              <div className="text-xs text-amber-800 dark:text-amber-200 flex items-center gap-1.5">
+                <AlertTriangle size={14} className="shrink-0" />
+                <span>
+                  Permintaan {effectiveQuotaTotal} soal melebihi stok bentuk aktif ({availableInDraftShapes} soal); sistem akan menampilkan maksimal stok yang tersedia.
+                </span>
+              </div>
+            )}
+          </div>
+
+          {ruleFeedback && (
+            <div className="rounded-2xl bg-emerald-500/12 border border-emerald-500/30 px-3.5 py-2 text-xs font-semibold text-emerald-900 dark:text-emerald-100">
+              {ruleFeedback}
             </div>
           )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-[11px] text-emerald-800/70 dark:text-emerald-200/70">
+              {configuredRuleSummaries.length > 0
+                ? `${configuredRuleSummaries.length} aturan paket soal aktif tersimpan.`
+                : "Semua paket soal saat ini menggunakan pengaturan default."}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {savedRuleForSelection && (
+                <button
+                  type="button"
+                  onClick={handleResetPackageRule}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-2xl border border-emerald-900/15 dark:border-white/15 text-xs font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/10 cursor-pointer"
+                >
+                  <RotateCcw size={13} />
+                  <span>Reset Default</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleSavePackageRule}
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+              >
+                <Check size={14} />
+                <span>Simpan Aturan Paket</span>
+              </button>
+            </div>
+          </div>
+
+          {configuredRuleSummaries.length > 0 && (
+            <div className="pt-3 border-t border-emerald-500/15 space-y-2">
+              <div className="text-[11px] font-semibold text-emerald-800/75 dark:text-emerald-200/75">
+                Daftar Aturan Paket Aktif (Klik untuk ubah):
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {configuredRuleSummaries.map((item) => {
+                  const shapesText =
+                    item.rule.bentukSoal && item.rule.bentukSoal.length > 0
+                      ? item.rule.bentukSoal.map((t) => getTipeSoalLabel(t)).join(", ")
+                      : "Semua Bentuk";
+                  const countText = item.rule.jumlahSoal
+                    ? `${item.rule.jumlahSoal} soal`
+                    : "Semua soal";
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => {
+                        setBankMode(item.mode);
+                        setConfigSubjectId(item.subject.id);
+                      }}
+                      className="text-left px-3 py-1.5 rounded-xl bg-white/75 dark:bg-emerald-950/50 border border-emerald-600/20 hover:border-emerald-600/45 text-[11px] text-emerald-950 dark:text-emerald-50 cursor-pointer"
+                    >
+                      <span className="font-bold">{MODE_LABELS[item.mode]}</span> ·{" "}
+                      <span>{item.subject.nama}</span> ({getSubjectClass(item.subject)}) ·{" "}
+                      <span className="font-mono-tabular font-semibold text-emerald-700 dark:text-emerald-300">
+                        {countText}
+                      </span>{" "}
+                      · <span className="opacity-75">{shapesText}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {bankMode === "remidial" && remedialCountMismatchSubjects.length > 0 && (
+        <div className="rounded-3xl liquid-glass border-amber-500/35 bg-amber-50/75 dark:bg-amber-950/25 px-4 py-3 text-xs text-amber-950 dark:text-amber-100 flex items-start gap-2">
+          <AlertTriangle size={15} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <div>
+            <span className="font-bold">Stok soal remidial belum memenuhi target: </span>
+            <span>
+              {remedialCountMismatchSubjects
+                .map(
+                  (m) =>
+                    `${m.subject.nama} (${getSubjectClass(m.subject)}: ${m.count}/${m.targetCount} soal)`
+                )
+                .join(", ")}
+            </span>
+          </div>
         </div>
       )}
 
@@ -394,7 +1008,7 @@ export function QuestionBankTab({
             onChange={(e) => setFilterType(e.target.value)}
             className="w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-sm text-emerald-950 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           >
-            <option value="ALL">Semua Tipe Soal</option>
+            <option value="ALL">Semua Bentuk Soal</option>
             <option value={TipeSoal.PG}>Pilihan Ganda</option>
             <option value={TipeSoal.PG_KOMPLEKS}>PG Kompleks</option>
             <option value={TipeSoal.ISIAN_SINGKAT}>Isian Singkat</option>
@@ -420,13 +1034,11 @@ export function QuestionBankTab({
               key={q.id}
               className="liquid-glass rounded-3xl p-5 flex flex-col md:flex-row md:items-start justify-between gap-4"
             >
-              <div className="space-y-2 min-w-0 flex-1">
+              <div className="space-y-2.5 min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
                   <span className="font-mono-tabular font-bold">#{index + 1}</span>
                   <span>·</span>
-                  <span className="px-2 py-0.5 rounded-md bg-emerald-500/12 font-semibold">
-                    {getQuestionClass(q, subjects)}
-                  </span>
+                  <span className="font-semibold">{getQuestionClass(q, subjects)}</span>
                   <span>·</span>
                   <span>{q.mataPelajaran}</span>
                   <span>·</span>
@@ -435,11 +1047,30 @@ export function QuestionBankTab({
                   <span className="font-mono-tabular">{q.kodeTP}</span>
                   <span>·</span>
                   <span className="font-mono-tabular">Bobot {q.bobotSkor}</span>
+                  {q.gambarUrl && (
+                    <>
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1 text-sky-700 dark:text-sky-300 font-semibold">
+                        <ImageIcon size={12} />
+                        Bergambar
+                      </span>
+                    </>
+                  )}
                 </div>
 
                 <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-50 leading-relaxed whitespace-pre-wrap break-words">
                   {q.pertanyaan}
                 </p>
+
+                {q.gambarUrl && (
+                  <div className="pt-0.5">
+                    <img
+                      src={q.gambarUrl}
+                      alt={q.gambarAlt || `Gambar soal ${q.kodeTP}`}
+                      className="max-h-48 max-w-full rounded-2xl border border-emerald-900/10 dark:border-white/12 bg-white/85 dark:bg-emerald-950/50 object-contain p-1.5"
+                    />
+                  </div>
+                )}
 
                 {q.opsiJawaban && q.opsiJawaban.length > 0 && (
                   <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-0.5">
@@ -578,7 +1209,7 @@ export function QuestionBankTab({
 
                 <div>
                   <label className="block text-xs font-semibold text-emerald-900 dark:text-emerald-100 mb-1">
-                    Tipe Soal
+                    Bentuk Soal
                   </label>
                   <select
                     value={editingQuestion.tipeSoal}
@@ -663,12 +1294,92 @@ export function QuestionBankTab({
                 />
               </div>
 
+              {/* Gambar Pendukung Soal (Opsional) */}
+              <div className="rounded-2xl bg-white/60 dark:bg-emerald-950/40 border border-emerald-900/10 dark:border-white/12 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-emerald-950 dark:text-emerald-50">
+                    <ImageIcon size={15} className="text-emerald-600 dark:text-emerald-400" />
+                    <span>Gambar Soal (Opsional)</span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={imageFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => void handleQuestionImageUpload(e)}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={imageUploadBusy}
+                      onClick={() => imageFileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-600/12 hover:bg-emerald-600/22 text-emerald-800 dark:text-emerald-200 text-xs font-semibold cursor-pointer disabled:opacity-55"
+                    >
+                      <Upload size={13} />
+                      <span>{imageUploadBusy ? "Memproses..." : "Unggah Gambar"}</span>
+                    </button>
+                    {editingQuestion.gambarUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingQuestion({
+                            ...editingQuestion,
+                            gambarUrl: "",
+                            gambarAlt: "",
+                          })
+                        }
+                        className="inline-flex items-center gap-1 min-h-[36px] px-3 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-700 dark:text-red-300 text-xs font-semibold cursor-pointer"
+                      >
+                        <Trash2 size={13} />
+                        <span>Hapus</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    value={editingQuestion.gambarUrl || ""}
+                    onChange={(e) =>
+                      setEditingQuestion({ ...editingQuestion, gambarUrl: e.target.value })
+                    }
+                    placeholder="Atau tempel URL gambar (https://...)"
+                    className="w-full min-h-[40px] px-3.5 py-2 rounded-xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-xs text-emerald-950 dark:text-emerald-50"
+                  />
+                  <input
+                    type="text"
+                    value={editingQuestion.gambarAlt || ""}
+                    onChange={(e) =>
+                      setEditingQuestion({ ...editingQuestion, gambarAlt: e.target.value })
+                    }
+                    placeholder="Keterangan gambar (opsional)"
+                    className="w-full min-h-[40px] px-3.5 py-2 rounded-xl bg-[#f4f9f6] dark:bg-[#0d221c] border border-emerald-900/12 dark:border-white/12 text-xs text-emerald-950 dark:text-emerald-50"
+                  />
+                </div>
+
+                {imageError && (
+                  <p className="text-xs text-red-600 dark:text-red-400">{imageError}</p>
+                )}
+
+                {editingQuestion.gambarUrl && editingQuestion.gambarUrl.trim() && (
+                  <div className="rounded-xl border border-emerald-900/10 dark:border-white/10 bg-white/85 dark:bg-emerald-950/60 p-2 flex justify-center">
+                    <img
+                      src={editingQuestion.gambarUrl}
+                      alt={editingQuestion.gambarAlt || "Pratinjau gambar soal"}
+                      className="max-h-48 max-w-full rounded-lg object-contain"
+                    />
+                  </div>
+                )}
+              </div>
+
               {(editingQuestion.tipeSoal === TipeSoal.PG ||
                 editingQuestion.tipeSoal === TipeSoal.PG_KOMPLEKS) && (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-semibold text-emerald-900 dark:text-emerald-100">
-                      Opsi Jawaban & Kunci ({editingQuestion.tipeSoal === TipeSoal.PG ? "Pilih 1" : "Centang >= 1"})
+                      Opsi Jawaban &amp; Kunci ({editingQuestion.tipeSoal === TipeSoal.PG ? "Pilih 1" : "Centang >= 1"})
                     </label>
                     <button
                       type="button"

@@ -60,6 +60,15 @@ export interface AppSettings {
   deskripsiPanelAdmin?: string;
   aksesMenuRemidial?: boolean;
   aksesMenuTugas?: boolean;
+  pengaturanPaketSoal?: Record<string, QuestionPackageRule>;
+}
+
+export type QuestionBankMode = "ujian" | "latihan" | "remidial";
+
+export interface QuestionPackageRule {
+  jumlahSoal?: number;
+  bentukSoal?: TipeSoal[];
+  kuotaPerBentuk?: Partial<Record<TipeSoal, number>>;
 }
 
 export interface SubjectConfig {
@@ -83,6 +92,8 @@ export interface Question {
   deskripsiTP: string;
   tingkatKesulitan?: "Mudah" | "Sedang" | "Sukar";
   pertanyaan: string;
+  gambarUrl?: string;
+  gambarAlt?: string;
   opsiJawaban: string[];
   kunciJawaban: string | string[];
   rubrik: string;
@@ -91,12 +102,26 @@ export interface Question {
 
 export type StudentGender = "L" | "P";
 
+export type AttitudeAspectKey =
+  | "kedisiplinan"
+  | "tanggungJawab"
+  | "kemandirian"
+  | "sosial"
+  | "percayaDiri"
+  | "kebiasaanBelajar"
+  | "karakter";
+
+export type AttitudeRating = "sangat_baik" | "baik" | "perlu_bimbingan";
+
+export type StudentAttitudeAssessment = Partial<Record<AttitudeAspectKey, AttitudeRating>>;
+
 export interface StudentRecord {
   id: string;
   nama: string;
   kelas: string;
   noAbsen: number;
   jenisKelamin?: StudentGender;
+  penilaianSikap?: StudentAttitudeAssessment;
 }
 
 export interface QuestionScoreDetail {

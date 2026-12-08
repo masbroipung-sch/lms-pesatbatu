@@ -35,6 +35,8 @@ import {
   AppDataState,
   AppSettings,
   Question,
+  QuestionPackageRule,
+  StudentAttitudeAssessment,
   StudentRecord,
   StudentSubmission,
   SubjectConfig,
@@ -83,6 +85,7 @@ import {
   updateSubmissionSheetsStatusInRealtimeDb,
 } from "../utils/firestoreSync";
 import { isRemedialSubmission } from "../utils/remedial";
+import { makeQuestionPackageKey } from "../utils/questionPackage";
 
 interface AdminPanelProps {
   session: ActiveSession;
@@ -489,6 +492,44 @@ export function AdminPanel({
     showToast("Butir soal dihapus & disinkronkan.");
   };
 
+  const handleUpdateQuestionPackageRule = (
+    mataPelajaran: string,
+    kelas: string,
+    mode: QuestionBankTarget,
+    rule: QuestionPackageRule | null
+  ) => {
+    const key = makeQuestionPackageKey(mataPelajaran, kelas, mode);
+    const currentMap = { ...(data.settings.pengaturanPaketSoal || {}) };
+    if (rule) {
+      currentMap[key] = rule;
+    } else {
+      delete currentMap[key];
+    }
+    const nextMap = Object.keys(currentMap).length > 0 ? currentMap : undefined;
+    const nextSettings: AppSettings = {
+      ...data.settings,
+      pengaturanPaketSoal: nextMap,
+    };
+
+    onUpdateData((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        pengaturanPaketSoal: nextMap,
+      },
+    }));
+    setSettingsDraft((prev) => ({
+      ...prev,
+      pengaturanPaketSoal: nextMap,
+    }));
+    void syncSettingsToRealtimeDb(nextSettings, actorRole);
+    showToast(
+      rule
+        ? `Aturan jumlah & bentuk soal ${mataPelajaran} disimpan & disinkronkan.`
+        : `Aturan paket soal ${mataPelajaran} dikembalikan ke default.`
+    );
+  };
+
   // Student Handlers
   const filteredStudents = useMemo(() => {
     const q = studentSearch.trim().toLowerCase();
@@ -521,6 +562,9 @@ export function AdminPanel({
       kelas: normalizeKelas(editingStudent.kelas),
       noAbsen: Math.max(1, Number(editingStudent.noAbsen) || 1),
       jenisKelamin: inferStudentGender(cleanNama, editingStudent.jenisKelamin),
+      ...(editingStudent.penilaianSikap
+        ? { penilaianSikap: editingStudent.penilaianSikap }
+        : {}),
     };
 
     const exists = data.students.some((s) => s.id === cleanStudent.id);
@@ -537,6 +581,29 @@ export function AdminPanel({
     void syncStudentsToRealtimeDb(nextStudents, actorRole);
     setEditingStudent(null);
     showToast(`Data siswa ${cleanStudent.nama} disimpan & disinkronkan.`);
+  };
+
+  const handleUpdateStudentAttitude = (
+    studentId: string,
+    penilaianSikap: StudentAttitudeAssessment
+  ) => {
+    const hasEntries = Object.values(penilaianSikap).some(Boolean);
+    const applyUpdate = (list: StudentRecord[]) =>
+      list.map((st) => {
+        if (st.id !== studentId) return st;
+        if (!hasEntries) {
+          const { penilaianSikap: _removed, ...rest } = st;
+          return rest;
+        }
+        return { ...st, penilaianSikap };
+      });
+
+    const nextStudents = applyUpdate(data.students);
+    onUpdateData((prev) => ({
+      ...prev,
+      students: applyUpdate(prev.students),
+    }));
+    void syncStudentsToRealtimeDb(nextStudents, actorRole);
   };
 
   const handleBulkImportStudents = () => {
@@ -714,6 +781,8 @@ export function AdminPanel({
         (settingsDraft.labelLaporanHasil || "").trim() || def.labelLaporanHasil,
       deskripsiPanelAdmin:
         (settingsDraft.deskripsiPanelAdmin || "").trim() || def.deskripsiPanelAdmin,
+      pengaturanPaketSoal:
+        data.settings.pengaturanPaketSoal ?? settingsDraft.pengaturanPaketSoal,
     };
 
     onUpdateData((prev) => ({
@@ -1655,6 +1724,8 @@ export function AdminPanel({
             questions={data.questions}
             practiceQuestions={data.practiceQuestions}
             remedialQuestions={data.remedialQuestions}
+            settings={data.settings}
+            onUpdatePackageRule={handleUpdateQuestionPackageRule}
             onSaveQuestion={handleSaveQuestion}
             onDeleteQuestion={handleDeleteQuestion}
           />
@@ -1829,6 +1900,7 @@ export function AdminPanel({
             subjects={data.subjects}
             submissions={data.submissions}
             taskSubmissions={data.taskSubmissions || []}
+            onUpdateStudentAttitude={handleUpdateStudentAttitude}
           />
         )}
 

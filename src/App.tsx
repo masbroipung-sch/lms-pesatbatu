@@ -26,7 +26,7 @@ import {
   saveSession,
   saveTheme,
 } from "./utils/storage";
-import { getQuestionClass, getSubjectClass, isSameClass } from "./utils/classAccess";
+import { getSubjectClass, isSameClass } from "./utils/classAccess";
 import { sendSubmissionToSheetsWebhook } from "./utils/sheetsWebhook";
 import { testRealtimeDbConnection } from "./utils/firebaseClient";
 import {
@@ -37,10 +37,11 @@ import {
   subscribeToRealtimeDatabase,
   updateSubmissionSheetsStatusInRealtimeDb,
 } from "./utils/firestoreSync";
+import { isRemedialSubmission } from "./utils/remedial";
 import {
-  isRemedialSubmission,
-  REMEDIAL_QUESTION_COUNT,
-} from "./utils/remedial";
+  sanitizeQuestionPackageRules,
+  selectQuestionsForPackage,
+} from "./utils/questionPackage";
 
 export interface CloudSyncNotice {
   status: "saving" | "success" | "error";
@@ -150,6 +151,9 @@ export default function App() {
           const nextSettings = {
             ...prev.settings,
             ...remoteSettings,
+            pengaturanPaketSoal: sanitizeQuestionPackageRules(
+              remoteSettings.pengaturanPaketSoal
+            ),
             passwordAdmin: prev.settings.passwordAdmin,
             passwordGuru: prev.settings.passwordGuru,
           };
@@ -540,15 +544,14 @@ export default function App() {
     ) {
       const sourcePool =
         activeExamMode === "remidial" ? data.remedialQuestions : data.questions;
-      const filteredSubjQuestions = sourcePool.filter(
-        (q) =>
-          q.mataPelajaran === activeExamSubject.nama &&
-          isSameClass(getQuestionClass(q, data.subjects), session.student!.kelas)
+      const subjectQuestions = selectQuestionsForPackage(
+        sourcePool,
+        activeExamSubject.nama,
+        session.student!.kelas,
+        activeExamMode === "remidial" ? "remidial" : "ujian",
+        data.subjects,
+        data.settings
       );
-      const subjectQuestions =
-        activeExamMode === "remidial"
-          ? filteredSubjQuestions.slice(0, REMEDIAL_QUESTION_COUNT)
-          : filteredSubjQuestions;
 
       return (
         <ExamRunner

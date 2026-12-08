@@ -31,6 +31,7 @@ import {
 } from "../utils/grading";
 import { getQuestionClass, isSameClass, normalizeKelas } from "../utils/classAccess";
 import { gradeTaskEssayFallback, scaleQuestionsToTotal100 } from "../utils/raport";
+import { selectQuestionsForPackage } from "../utils/questionPackage";
 import { getSubjectTheme } from "../utils/subjectThemes";
 import { SubjectIcon } from "./SubjectIcon";
 
@@ -105,7 +106,14 @@ export function PracticeView({
         subjects.find(
           (s) => s.nama === nama && isSameClass(s.kelas || "Kelas V", normalizedStudentKelas)
         ) || subjects.find((s) => s.nama === nama);
-      const qs = classPracticeQuestions.filter((q) => q.mataPelajaran === nama);
+      const qs = selectQuestionsForPackage(
+        practiceQuestions,
+        nama,
+        normalizedStudentKelas,
+        "latihan",
+        subjects,
+        settings
+      );
       const scaled = scaleQuestionsToTotal100(qs);
       const totalBobot100 = scaled.reduce((acc, q) => acc + q.bobotSkor, 0);
       return {
@@ -116,13 +124,20 @@ export function PracticeView({
         totalBobot100,
       };
     });
-  }, [classPracticeQuestions, subjects, normalizedStudentKelas]);
+  }, [classPracticeQuestions, practiceQuestions, subjects, normalizedStudentKelas, settings]);
 
   const activeQuestions = useMemo(() => {
     if (!selectedSubjectName) return [];
-    const raw = classPracticeQuestions.filter((q) => q.mataPelajaran === selectedSubjectName);
-    return scaleQuestionsToTotal100(raw);
-  }, [classPracticeQuestions, selectedSubjectName]);
+    const selected = selectQuestionsForPackage(
+      practiceQuestions,
+      selectedSubjectName,
+      normalizedStudentKelas,
+      "latihan",
+      subjects,
+      settings
+    );
+    return scaleQuestionsToTotal100(selected);
+  }, [practiceQuestions, selectedSubjectName, normalizedStudentKelas, subjects, settings]);
 
   const activeSubjectInfo = useMemo(
     () => subjectsWithPractice.find((s) => s.nama === selectedSubjectName),
@@ -587,6 +602,16 @@ export function PracticeView({
                     {q.pertanyaan}
                   </p>
 
+                  {q.gambarUrl && (
+                    <div>
+                      <img
+                        src={q.gambarUrl}
+                        alt={q.gambarAlt || `Ilustrasi soal ${q.kodeTP}`}
+                        className="max-h-60 max-w-full rounded-2xl border border-emerald-900/10 dark:border-white/12 bg-white/85 dark:bg-emerald-950/50 object-contain p-1.5"
+                      />
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                     <div className="rounded-xl bg-white/70 dark:bg-emerald-950/50 border border-emerald-500/15 p-3">
                       <span className="font-semibold text-emerald-800 dark:text-emerald-200 block mb-1">
@@ -677,6 +702,15 @@ export function PracticeView({
               <h2 className="text-base md:text-lg font-semibold text-emerald-950 dark:text-emerald-50 leading-relaxed whitespace-pre-wrap break-words">
                 {currentQ.pertanyaan}
               </h2>
+              {currentQ.gambarUrl && (
+                <div className="pt-1.5">
+                  <img
+                    src={currentQ.gambarUrl}
+                    alt={currentQ.gambarAlt || `Ilustrasi soal ${currentIndex + 1}`}
+                    className="max-h-72 max-w-full rounded-2xl border border-emerald-900/10 dark:border-white/12 bg-white/85 dark:bg-emerald-950/50 object-contain p-2"
+                  />
+                </div>
+              )}
             </div>
 
             {currentQ.tipeSoal === TipeSoal.PG && (
